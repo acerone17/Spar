@@ -7,6 +7,7 @@ from typing import List
 import httpx
 import random
 import re
+import os
 import sys
 import io
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
@@ -22,8 +23,9 @@ app.add_middleware(
 )
 
 # --- ВСТАВЬ СВОИ ЗНАЧЕНИЯ ---
-API_KEY = "88888"
-FOLDER_ID = "8888888"
+
+API_KEY = os.getenv("API_KEY")
+FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
