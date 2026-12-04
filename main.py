@@ -97,7 +97,7 @@ async def call_llm(messages: list, system_prompt: str = None) -> str:
     
     # ВАЖНО: Меняем модель на Pro (yandexgpt), чтобы она лучше думала
     body = {
-       "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1",
+      "modelUri": f"gpt://{FOLDER_ID}/yandexgpt/rc",
         "completionOptions": {
             "stream": False,
             "temperature": 0.5, # Снижаем температуру для большей строгости
