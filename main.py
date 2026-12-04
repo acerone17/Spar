@@ -107,9 +107,9 @@ async def call_llm(messages: list, system_prompt: str = None) -> str:
     }
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(url, headers=headers, json=body)
-        if resp.status_code != 200:
-            print(f"YandexGPT Error: {resp.text}")
-            raise HTTPException(status_code=500, detail="Ошибка при обращении к ИИ")
+       if resp.status_code != 200:
+    print(f"YandexGPT Error: {resp.text}")
+    raise HTTPException(status_code=500, detail=f"Yandex Error: {resp.text}")
         data = resp.json()
         return data["result"]["alternatives"][0]["message"]["text"]
 
