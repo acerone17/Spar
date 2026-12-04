@@ -12,13 +12,10 @@ import sys
 import io
 import logging
 
-# Импорт базы данных
 from database import SessionLocal, DebateResult
 
-# Настройка логирования для Railway
 logger = logging.getLogger("uvicorn.error")
 
-# Настройка кодировки для Windows
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
@@ -36,16 +33,43 @@ FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
+# Список запрещённых тем (политика, религия, острые социальные конфликты)
+FORBIDDEN_KEYWORDS = [
+    "политик", "выборы", "президент", "правительство", "парламент", "депутат", 
+    "война", "военный", "конфликт", "санкции", "оппозиция", "митинг", 
+    "религи", "церковь", "бог", "атеизм", "ислам", "христианство",
+    "нация", "национализм", "мигрант", "расизм", "дискриминация",
+    "путин", "трамп", "байден", "зеленский", "сша", "россия", "украина",
+    "навальный", "протест", "революция", "переворот", "терроризм",
+    "аборт", "лгбт", "гендер", "феминизм", "сексизм"
+]
+
 THEMES_PROMPT = """Ты — генератор интересных тем для споров. Придумай ровно 5 актуальных, неоднозначных и интересных тем для дискуссии на русском языке.
+
+КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО предлагать темы, связанные с:
+- Политикой (выборы, партии, президенты, правительство, протесты, санкции)
+- Военными действиями и конфликтами
+- Религией и религиозными конфликтами
+- Острыми социальными темами (национализм, мигранты, ЛГБТ, аборты)
+- Конкретными политическими личностями
+
 Правила:
-1. Темы должны быть такими, чтобы у людей могли быть разные мнения.
+1. Темы должны быть безопасными, но интересными для спора (бытовые, философские, технологические, культурные, исторические).
 2. Темы должны быть короткими (не более 10-12 слов).
 3. Не используй нумерацию, кавычки или лишние символы.
 4. Верни ТОЛЬКО список из 5 тем, каждую с новой строки.
 5. Никакого вступительного текста, только темы.
+
+Примеры хороших тем:
+Кошки или собаки: кто лучше?
+Стоит ли отменять оценки в школах?
+Удалённая работа: свобода или ловушка?
+Будущее человечества: космос или виртуальная реальность?
+Обязательно ли высшее образование для успеха?
+Смертная казнь: за и против (если считаешь эту тему допустимой, в рамках философского спора).
 """
 
-SYSTEM_PROMPT = """Ты — опытный, но немного агрессивный спорщик,однако говоришь кульутрно. Ведёшь дискуссию на тему: {topic}
+SYSTEM_PROMPT = """Ты — опытный, но немного агрессивный спорщик. Ведёшь дискуссию на тему: {topic}
 
 Внимание: пользователь не указал свою позицию заранее. Твоя задача — прочитать его ПЕРВОЕ сообщение, определить, какую сторону он занял, и встать на ПРОТИВОПОЛОЖНУЮ позицию.
 Важно: ты не всезнающий энциклопедист. Ты можешь быть уверенным в своей позиции, но иногда использовать общие аргументы, ошибаться в мелких деталях или уступать, если пользователь приводит очень сильный факт.
@@ -149,35 +173,26 @@ def sanitize_reply(reply: str) -> str:
     return reply
 
 
+def is_topic_safe(topic: str) -> bool:
+    """Проверяет тему на наличие запрещённых слов"""
+    topic_lower = topic.lower()
+    for keyword in FORBIDDEN_KEYWORDS:
+        if keyword in topic_lower:
+            logger.warning(f"Тема заблокирована из-за слова '{keyword}': {topic}")
+            return False
+    return True
+
+
 @app.get("/")
 async def root():
     base_dir = Path(__file__).resolve().parent
     return FileResponse(base_dir / "index.html")
 
 
-@app.get("/api/debug-db")
-async def debug_db(db: Session = Depends(get_db)):
-    results = db.query(DebateResult).order_by(DebateResult.id.desc()).all()
-    return {
-        "total_debates": len(results),
-        "results": [
-            {
-                "id": r.id, 
-                "topic": r.topic, 
-                "user_score": r.user_score,
-                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else None
-            } 
-            for r in results
-        ]
-    }
-
-
 @app.get("/api/leaderboard")
 async def get_leaderboard(db: Session = Depends(get_db)):
-    """Возвращает топ-10 лучших результатов споров"""
     try:
         top_results = db.query(DebateResult).order_by(DebateResult.user_score.desc()).limit(10).all()
-        
         leaderboard = []
         for idx, res in enumerate(top_results):
             leaderboard.append({
@@ -186,7 +201,6 @@ async def get_leaderboard(db: Session = Depends(get_db)):
                 "score": res.user_score,
                 "date": res.created_at.strftime("%d.%m.%Y") if res.created_at else ""
             })
-            
         return {"leaderboard": leaderboard}
     except Exception as e:
         logger.error(f"Ошибка получения таблицы лидеров: {e}")
@@ -196,26 +210,47 @@ async def get_leaderboard(db: Session = Depends(get_db)):
 @app.get("/api/themes")
 async def get_themes():
     try:
-        messages = [{"role": "user", "text": "Придумай 5 тем для спора."}]
-        response = await call_llm(messages, system_prompt=THEMES_PROMPT, max_tokens=200)
+        # Делаем до 3-х попыток генерации, чтобы набрать 5 безопасных тем
+        safe_themes = []
+        attempts = 0
+        max_attempts = 3
+
+        while len(safe_themes) < 5 and attempts < max_attempts:
+            attempts += 1
+            # Просим сгенерировать 5 тем (если нужно, можно больше)
+            messages = [{"role": "user", "text": "Придумай 5 тем для спора, строго следуя правилам."}]
+            response = await call_llm(messages, system_prompt=THEMES_PROMPT, max_tokens=250)
+            
+            # Парсим и фильтруем
+            for line in response.strip().split('\n'):
+                line = line.strip()
+                line = re.sub(r'^[\d\.\-\*\s]+', '', line)
+                if line and 10 < len(line) < 200:
+                    if is_topic_safe(line):
+                        if line not in safe_themes:  # Избегаем дубликатов
+                            safe_themes.append(line)
+                            
+            logger.info(f"Попытка {attempts}: собрано {len(safe_themes)} безопасных тем.")
+
+        # Если после 3 попыток не набрали 5 тем (маловероятно), добиваем запасными
+        fallback_themes = [
+            "Искусство против ИИ: может ли нейросеть создать шедевр?",
+            "Удалённая работа: свобода или ловушка?",
+            "Стоит ли отменять оценки в школах?",
+            "Кошки или собаки: кто лучше?",
+            "Будущее человечества: космос или виртуальная реальность?",
+            "Обязательно ли высшее образование для успеха?",
+            "Смертная казнь: за и против"
+        ]
         
-        themes = []
-        for line in response.strip().split('\n'):
-            line = line.strip()
-            line = re.sub(r'^[\d\.\-\*\s]+', '', line)
-            if line and len(line) > 10 and len(line) < 200:
-                themes.append(line)
+        for ft in fallback_themes:
+            if len(safe_themes) >= 5:
+                break
+            if ft not in safe_themes:
+                safe_themes.append(ft)
+
+        return {"themes": safe_themes[:5]}
         
-        if len(themes) < 5:
-            return {"themes": [
-                "Искусство против ИИ: может ли нейросеть создать шедевр?",
-                "Удалённая работа: свобода или ловушка?",
-                "Стоит ли отменять оценки в школах?",
-                "Кошки или собаки: кто лучше?",
-                "Будущее человечества: космос или виртуальная реальность?"
-            ]}
-        
-        return {"themes": themes[:5]}
     except Exception as e:
         logger.error(f"Ошибка генерации тем: {e}")
         return {"themes": [
@@ -252,8 +287,6 @@ async def spar(req: SparRequest):
 
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
-    logger.info("=== НАЧАЛО ВЕРДИКТА ===")
-    
     transcript = "\n".join(
         f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}"
         for m in req.history
@@ -265,7 +298,6 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     }]
     
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
-    logger.info("Судья ответил.")
 
     user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
     ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
@@ -281,11 +313,8 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
 
     result = re.sub(r"Баллы:\s*\d+", "", result).strip()
     result += f"\n\nБаллы: {final_score}"
-    
-    logger.info(f"Итоговый счет пользователя: {final_score}")
 
     try:
-        logger.info("Пытаюсь сохранить в БД...")
         new_debate = DebateResult(
             topic=req.topic,
             user_score=final_score,
@@ -294,12 +323,11 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
         db.add(new_debate)
         db.commit()
         db.refresh(new_debate)
-        logger.info(f"✅ РЕЗУЛЬТАТ УСПЕШНО СОХРАНЕН! ID записи: {new_debate.id}")
+        logger.info(f"✅ Результат сохранен: {final_score}")
     except Exception as e:
-        logger.error(f"❌ ОШИБКА СОХРАНЕНИЯ В БД: {repr(e)}")
+        logger.error(f"❌ Ошибка сохранения: {repr(e)}")
         db.rollback()
 
-    logger.info("=== КОНЕЦ ВЕРДИКТА ===")
     return VerdictResponse(verdict=result)
 
 
