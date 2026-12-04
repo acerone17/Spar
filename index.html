@@ -2,228 +2,411 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🥊 Спор с ИИ</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🥊 Спор с ИИ | AI Debate</title>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(22, 33, 62, 0.7);
+            --primary: #e94560;
+            --primary-hover: #ff6b6b;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+
         body {
-            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
-            color: #eee;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
             display: flex;
             justify-content: center;
             align-items: center;
-            min-height: 100vh;
-            padding: 16px;
             overflow: hidden;
-        }
-        body::before {
-            content: '';
-            position: fixed;
-            top: -50%; left: -50%;
-            width: 200%; height: 200%;
-            background: radial-gradient(circle at 30% 30%, rgba(233,69,96,0.15), transparent 40%),
-                        radial-gradient(circle at 70% 70%, rgba(15,52,96,0.3), transparent 40%);
-            animation: drift 20s ease-in-out infinite;
-            pointer-events: none;
-        }
-        @keyframes drift {
-            0%, 100% { transform: translate(0, 0); }
-            50% { transform: translate(2%, 2%); }
-        }
-        .container {
-            width: 100%;
-            max-width: 640px;
-            height: 90vh;
-            background: rgba(22, 33, 62, 0.85);
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(255,255,255,0.08);
-            border-radius: 24px;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            box-shadow: 0 24px 80px rgba(0,0,0,0.6), 0 0 40px rgba(233,69,96,0.15);
             position: relative;
-            z-index: 1;
-        }
-        .header {
-            padding: 20px;
-            background: linear-gradient(135deg, rgba(15,52,96,0.9), rgba(26,26,46,0.9));
-            border-bottom: 1px solid rgba(233,69,96,0.2);
-        }
-        .header h1 {
-            font-size: 22px;
-            margin-bottom: 15px;
-            background: linear-gradient(90deg, #e94560, #ff8a5c, #e94560);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-size: 200% auto;
-            animation: shimmer 3s linear infinite;
-        }
-        @keyframes shimmer { to { background-position: 200% center; } }
-        
-        /* Стили для экрана выбора темы */
-        #theme-screen {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding: 20px;
-            overflow-y: auto;
-        }
-        .theme-btn {
-            padding: 15px;
-            background: rgba(10,10,20,0.6);
-            border: 1px solid rgba(233,69,96,0.3);
-            border-radius: 12px;
-            color: #eee;
-            font-size: 14px;
-            cursor: pointer;
-            text-align: left;
-            transition: all 0.2s;
-        }
-        .theme-btn:hover {
-            background: rgba(233,69,96,0.2);
-            border-color: #e94560;
-            transform: translateY(-2px);
         }
 
-        /* Стили для экрана чата */
-        #chat-screen {
+        /* Анимированный фон */
+        .bg-glow {
+            position: absolute;
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, rgba(233,69,96,0.15) 0%, transparent 70%);
+            top: -100px;
+            left: -100px;
+            border-radius: 50%;
+            animation: pulse 8s infinite alternate;
+            z-index: 0;
+        }
+        .bg-glow.second {
+            background: radial-gradient(circle, rgba(15,52,96,0.4) 0%, transparent 70%);
+            bottom: -100px;
+            right: -100px;
+            top: auto;
+            left: auto;
+            animation-delay: -4s;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(1.5); opacity: 0.4; }
+        }
+
+        /* Основной контейнер */
+        .app-container {
+            width: 100%;
+            max-width: 800px;
+            height: 90vh;
+            background: var(--card-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 40px rgba(233,69,96,0.1);
+            display: flex;
+            flex-direction: column;
+            z-index: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* --- Экран 1: Выбор темы --- */
+        #screen-themes {
+            display: flex;
+            flex-direction: column;
+            padding: 40px;
+            height: 100%;
+            overflow-y: auto;
+        }
+        .title {
+            font-size: 32px;
+            font-weight: 800;
+            background: linear-gradient(90deg, #fff, #ff8a5c);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        .subtitle {
+            color: var(--text-muted);
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 15px;
+        }
+        .themes-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+        .theme-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--glass-border);
+            padding: 20px;
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            position: relative;
+            overflow: hidden;
+        }
+        .theme-card::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 0; bottom: 0; width: 4px;
+            background: var(--primary);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .theme-card:hover {
+            background: rgba(233,69,96,0.1);
+            border-color: rgba(233,69,96,0.3);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -10px rgba(233,69,96,0.3);
+        }
+        .theme-card:hover::before { opacity: 1; }
+        .theme-icon {
+            font-size: 24px;
+            background: rgba(255,255,255,0.05);
+            width: 50px; height: 50px;
+            display: flex; justify-content: center; align-items: center;
+            border-radius: 12px;
+            flex-shrink: 0;
+        }
+        .theme-text {
+            font-size: 16px;
+            font-weight: 500;
+            line-height: 1.4;
+        }
+
+        /* --- Экран 2: Чат --- */
+        #screen-chat {
             display: none;
             flex-direction: column;
             height: 100%;
         }
-        .chat {
+        .chat-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0,0,0,0.2);
+        }
+        .chat-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 70%;
+        }
+        .btn-new {
+            background: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+        .btn-new:hover {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .chat-messages {
             flex: 1;
             overflow-y: auto;
-            padding: 20px;
+            padding: 24px;
             display: flex;
             flex-direction: column;
-            gap: 14px;
+            gap: 20px;
+            scroll-behavior: smooth;
         }
-        .chat::-webkit-scrollbar { width: 6px; }
-        .chat::-webkit-scrollbar-thumb { background: #e94560; border-radius: 3px; }
-        .msg {
-            max-width: 82%;
-            padding: 12px 16px;
-            border-radius: 16px;
-            font-size: 14px;
-            line-height: 1.6;
-            white-space: pre-wrap;
-            animation: fadeIn 0.3s ease;
+        .chat-messages::-webkit-scrollbar { width: 6px; }
+        .chat-messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        .chat-messages::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+        .message {
+            display: flex;
+            gap: 15px;
+            max-width: 85%;
+            animation: slideUp 0.4s ease forwards;
+            opacity: 0;
+            transform: translateY(10px);
         }
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(8px); }
+        @keyframes slideUp {
             to { opacity: 1; transform: translateY(0); }
         }
-        .msg.user {
+        .message.user {
             align-self: flex-end;
-            background: linear-gradient(135deg, #e94560, #ff6b6b);
+            flex-direction: row-reverse;
+        }
+        .avatar {
+            width: 36px; height: 36px;
+            border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 18px;
+            flex-shrink: 0;
+            background: #1e293b;
+            border: 1px solid var(--glass-border);
+        }
+        .message.user .avatar { background: var(--primary); border: none; }
+        .message.assistant .avatar { background: #0f3460; }
+        
+        .bubble {
+            padding: 14px 20px;
+            border-radius: 16px;
+            font-size: 15px;
+            line-height: 1.6;
+            position: relative;
+        }
+        .message.user .bubble {
+            background: linear-gradient(135deg, var(--primary), #c0392b);
             color: #fff;
             border-bottom-right-radius: 4px;
-            box-shadow: 0 4px 20px rgba(233,69,96,0.3);
         }
-        .msg.assistant {
-            align-self: flex-start;
-            background: rgba(15,52,96,0.9);
-            border: 1px solid rgba(15,52,96,0.5);
+        .message.assistant .bubble {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--glass-border);
             border-bottom-left-radius: 4px;
-            box-shadow: 0 4px 20px rgba(15,52,96,0.3);
         }
-        .msg.verdict {
-            align-self: center;
-            background: linear-gradient(135deg, rgba(45,45,68,0.95), rgba(30,30,50,0.95));
-            border: 1px solid rgba(233,69,96,0.4);
-            max-width: 95%;
-            font-size: 13px;
-            box-shadow: 0 8px 32px rgba(233,69,96,0.2), inset 0 0 20px rgba(233,69,96,0.05);
+
+        /* Индикатор печати */
+        .typing { display: flex; gap: 4px; padding: 5px 0; }
+        .typing span {
+            width: 6px; height: 6px; background: var(--text-muted); border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
         }
-        .msg.verdict strong { color: #e94560; }
-        
-        .input-area {
+        .typing span:nth-child(1) { animation-delay: -0.32s; }
+        .typing span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+
+        .chat-input-area {
+            padding: 20px 24px;
+            background: rgba(0,0,0,0.2);
+            border-top: 1px solid var(--glass-border);
             display: flex;
-            padding: 16px;
-            gap: 10px;
-            background: rgba(15,52,96,0.7);
-            border-top: 1px solid rgba(233,69,96,0.15);
+            gap: 12px;
+            align-items: center;
         }
-        .input-area input {
+        .chat-input-area input {
             flex: 1;
-            padding: 14px 18px;
-            border-radius: 14px;
-            border: 1px solid rgba(255,255,255,0.1);
-            background: rgba(10,10,20,0.6);
-            color: #eee;
-            font-size: 14px;
-            transition: all 0.3s;
-        }
-        .input-area input:focus {
-            outline: none;
-            border-color: #e94560;
-            box-shadow: 0 0 20px rgba(233,69,96,0.2);
-        }
-        .input-area button {
-            padding: 14px 28px;
-            border-radius: 14px;
-            border: none;
-            background: linear-gradient(135deg, #e94560, #ff6b6b);
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--glass-border);
+            padding: 15px 20px;
+            border-radius: 12px;
             color: #fff;
-            font-size: 14px;
-            font-weight: 700;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        .chat-input-area input:focus { border-color: var(--primary); }
+        .chat-input-area button {
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            padding: 15px 24px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
             cursor: pointer;
-            transition: all 0.3s;
-            box-shadow: 0 4px 20px rgba(233,69,96,0.4);
+            transition: all 0.2s;
+            display: flex; justify-content: center; align-items: center;
         }
-        .input-area button:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 30px rgba(233,69,96,0.6);
+        .chat-input-area button:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        /* --- Модальное окно вердикта --- */
+        #modal-verdict {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
         }
-        .input-area button:disabled { opacity: 0.4; cursor: not-allowed; }
-        .status {
+        .verdict-card {
+            background: #111827;
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
             text-align: center;
-            font-size: 12px;
-            color: #ff8a5c;
-            padding: 6px;
-            font-weight: 500;
+            animation: scaleIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            position: relative;
+        }
+        @keyframes scaleIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        
+        .verdict-card h2 { font-size: 24px; margin-bottom: 10px; }
+        .verdict-card .score-circle {
+            width: 120px; height: 120px;
+            border-radius: 50%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            margin: 20px auto;
+            border: 4px solid;
+            font-weight: 800;
+        }
+        .verdict-card .score-circle span:first-child { font-size: 32px; }
+        .verdict-card .score-circle span:last-child { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+        .verdict-card p { color: var(--text-muted); line-height: 1.6; font-size: 14px; text-align: left; margin-bottom: 20px; }
+        .btn-modal { width: 100%; padding: 15px; border-radius: 12px; border: none; font-weight: 600; font-size: 15px; cursor: pointer; background: var(--primary); color: #fff; transition: background 0.2s; }
+        .btn-modal:hover { background: var(--primary-hover); }
+
+        /* Загрузка */
+        .loading { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; gap: 20px; }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 600px) {
+            .app-container { height: 100vh; border-radius: 0; border: none; }
+            .title { font-size: 26px; }
+            #screen-themes { padding: 20px; }
+            .theme-card { padding: 15px; }
+            .chat-messages { padding: 15px; gap: 15px; }
+            .chat-input-area { padding: 15px; }
+            .chat-header { padding: 15px; }
         }
     </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-    <div class="container">
+    <div class="bg-glow"></div>
+    <div class="bg-glow second"></div>
+
+    <div class="app-container">
+        
+        <!-- Экран загрузки -->
+        <div id="screen-loading" class="loading">
+            <div class="spinner"></div>
+            <p style="color: var(--text-muted);">Поиск тем для спора...</p>
+        </div>
+
         <!-- Экран выбора темы -->
-        <div id="theme-screen">
-            <h1>Выбери тему для спора</h1>
-            <div id="themes-list"></div>
+        <div id="screen-themes" style="display: none;">
+            <h1 class="title">Выбери тему</h1>
+            <p class="subtitle">ИИ займёт противоположную позицию. Готов?</p>
+            <div class="themes-grid" id="themes-list"></div>
         </div>
 
         <!-- Экран чата -->
-        <div id="chat-screen">
-            <div class="header">
-                <h1 id="current-topic">Тема</h1>
-                <div style="display: flex; gap: 10px;">
-                    <input id="stance" placeholder="Твоя позиция (например: Я считаю, что...)" value="" style="flex: 1; padding: 12px; border-radius: 12px; border: 1px solid rgba(233,69,96,0.2); background: rgba(10,10,20,0.6); color: #eee;">
-                </div>
+        <div id="screen-chat">
+            <div class="chat-header">
+                <h2 id="current-topic">Тема</h2>
+                <button class="btn-new" onclick="location.reload()">Новый спор</button>
             </div>
-            <div class="chat" id="chat"></div>
-            <div class="status" id="status"></div>
-            <div class="input-area">
-                <input id="input" placeholder="Твой аргумент..." autocomplete="off">
-                <button id="send">Отправить</button>
+            <div class="chat-messages" id="chat"></div>
+            <div class="chat-input-area">
+                <input id="input" type="text" placeholder="Напиши свой аргумент..." autocomplete="off">
+                <button id="send">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                </button>
             </div>
         </div>
+
+        <!-- Модальное окно вердикта -->
+        <div id="modal-verdict">
+            <div class="verdict-card">
+                <h2 id="verdict-title">Вердикт</h2>
+                <div class="score-circle" id="verdict-circle">
+                    <span id="verdict-score">0</span>
+                    <span>из 10000</span>
+                </div>
+                <p id="verdict-text">Текст вердикта...</p>
+                <button class="btn-modal" onclick="location.reload()">Спорить ещё</button>
+            </div>
+        </div>
+
     </div>
 
     <script>
         const chat = document.getElementById('chat');
         const input = document.getElementById('input');
         const sendBtn = document.getElementById('send');
-        const stanceInput = document.getElementById('stance');
-        const statusEl = document.getElementById('status');
         
-        const themeScreen = document.getElementById('theme-screen');
-        const chatScreen = document.getElementById('chat-screen');
+        const screenLoading = document.getElementById('screen-loading');
+        const screenThemes = document.getElementById('screen-themes');
+        const screenChat = document.getElementById('screen-chat');
         const themesList = document.getElementById('themes-list');
         const currentTopicEl = document.getElementById('current-topic');
+        
+        const modalVerdict = document.getElementById('modal-verdict');
 
         let history = [];
         let round = 0;
@@ -231,66 +414,84 @@
         let finished = false;
         let currentTopic = "";
 
-        // Загрузка тем при старте
+        const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️"];
+
+        // Загрузка тем
         async function loadThemes() {
             try {
                 const res = await fetch('/api/themes');
                 const data = await res.json();
+                screenLoading.style.display = 'none';
+                screenThemes.style.display = 'flex';
+                
                 themesList.innerHTML = '';
-                data.themes.forEach(theme => {
-                    const btn = document.createElement('button');
-                    btn.className = 'theme-btn';
-                    btn.textContent = theme;
-                    btn.onclick = () => startSpar(theme);
-                    themesList.appendChild(btn);
+                data.themes.forEach((theme, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'theme-card';
+                    card.innerHTML = `
+                        <div class="theme-icon">${icons[index % icons.length]}</div>
+                        <div class="theme-text">${theme}</div>
+                    `;
+                    card.onclick = () => startSpar(theme);
+                    themesList.appendChild(card);
                 });
             } catch (e) {
-                themesList.innerHTML = '<p style="color: red;">Ошибка загрузки тем</p>';
+                screenLoading.innerHTML = '<p style="color: var(--primary);">Ошибка загрузки. Обновите страницу.</p>';
             }
         }
 
-        // Старт спора
         function startSpar(topic) {
             currentTopic = topic;
             currentTopicEl.textContent = topic;
-            themeScreen.style.display = 'none';
-            chatScreen.style.display = 'flex';
+            screenThemes.style.display = 'none';
+            screenChat.style.display = 'flex';
             input.focus();
+            
+            // Первое сообщение от ИИ
+            addMessage('assistant', `Итак, тема: "${topic}". Я готов спорить. Какую позицию ты займёшь? Напиши свой первый аргумент.`);
         }
 
-        function addMessage(role, text, isVerdict = false) {
+        function addMessage(role, text) {
             const div = document.createElement('div');
-            div.className = 'msg ' + (isVerdict ? 'verdict' : role);
-
-            if (isVerdict) {
-                const scoreMatch = text.match(/Баллы:\s*(\d+)/);
-                let scoreHtml = '';
-                if (scoreMatch) {
-                    const score = parseInt(scoreMatch[1]);
-                    let color, label;
-                    if (score > 5000) { color = '#4ade80'; label = 'ПОБЕДА'; }
-                    else if (score < 5000) { color = '#f87171'; label = 'ПОРАЖЕНИЕ'; }
-                    else { color = '#fbbf24'; label = 'НИЧЬЯ'; }
-                    
-                    scoreHtml = '<div style="margin-top:10px; padding:8px; border-radius:8px; ' +
-                        'background:' + color + '22; border:1px solid ' + color + '; color:' + color + '; ' +
-                        'font-weight:700; text-align:center;">' +
-                        label + ' — ' + score + ' / 10000</div>';
-                }
-                div.innerHTML = '<strong>🏁 Вердикт судьи:</strong><br>' + text.replace(/\n/g, '<br>') + scoreHtml;
-            } else {
-                const avatar = role === 'user' ? '🧑 ' : '🤖 ';
-                div.textContent = avatar + text;
-            }
-
+            div.className = `message ${role}`;
+            
+            const avatar = role === 'user' ? '🧑' : '🤖';
+            
+            div.innerHTML = `
+                <div class="avatar">${avatar}</div>
+                <div class="bubble">${text.replace(/\n/g, '<br>')}</div>
+            `;
             chat.appendChild(div);
             chat.scrollTop = chat.scrollHeight;
         }
 
-        function setLoading(loading, text = '') {
+        function showTyping() {
+            const div = document.createElement('div');
+            div.className = 'message assistant';
+            div.id = 'typing-indicator';
+            div.innerHTML = `
+                <div class="avatar">🤖</div>
+                <div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>
+            `;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        function removeTyping() {
+            const el = document.getElementById('typing-indicator');
+            if (el) el.remove();
+        }
+
+        function setLoading(loading) {
             sendBtn.disabled = loading || finished;
             input.disabled = loading || finished;
-            statusEl.textContent = text;
+            if (loading) {
+                sendBtn.innerHTML = '...';
+                showTyping();
+            } else {
+                sendBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+                removeTyping();
+            }
             if (!loading && !finished) input.focus();
         }
 
@@ -298,12 +499,10 @@
             const text = input.value.trim();
             if (!text || finished) return;
 
-            const stance = stanceInput.value.trim();
-
             input.value = '';
             addMessage('user', text);
-            history.push({ role: 'user', text });
-            setLoading(true, '🤖 ИИ думает...');
+            history.push({ role: 'user', text: text });
+            setLoading(true);
 
             try {
                 const res = await fetch('/api/spar', {
@@ -311,47 +510,77 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ 
                         topic: currentTopic, 
-                        user_stance: stance,
+                        user_stance: "",
                         user_message: text, 
                         history: history.slice(0, -1) 
                     })
                 });
-                if (!res.ok) throw new Error('Ошибка сервера: ' + res.status);
+                if (!res.ok) throw new Error('Ошибка сервера');
                 const data = await res.json();
+                
+                setLoading(false);
                 addMessage('assistant', data.reply);
                 history.push({ role: 'assistant', text: data.reply });
                 round = data.round;
-                setLoading(false, `Раунд ${round}/${MAX_ROUNDS}`);
+                
                 if (round >= MAX_ROUNDS) await getVerdict(currentTopic);
             } catch (e) {
-                setLoading(false, '');
-                addMessage('assistant', '❌ Ошибка: ' + e.message);
+                setLoading(false);
+                addMessage('assistant', '❌ Произошла ошибка соединения.');
             }
         }
 
         async function getVerdict(topic) {
             finished = true;
-            setLoading(true, '⚖️ Судья выносит вердикт...');
+            setLoading(true);
+            
             try {
                 const res = await fetch('/api/verdict', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ topic, history })
                 });
-                if (!res.ok) throw new Error('Ошибка сервера: ' + res.status);
+                if (!res.ok) throw new Error();
                 const data = await res.json();
-                addMessage('assistant', data.verdict, true);
-                setLoading(false, 'Спор завершён. Обнови страницу, чтобы начать заново.');
+                
+                setLoading(false);
+                showVerdict(data.verdict);
+                
             } catch (e) {
-                setLoading(false, '');
-                addMessage('assistant', '❌ Ошибка вердикта: ' + e.message);
+                setLoading(false);
+                addMessage('assistant', '❌ Ошибка вынесения вердикта.');
             }
+        }
+
+        function showVerdict(verdictText) {
+            // Парсим баллы
+            const scoreMatch = verdictText.match(/Баллы:\s*(\d+)/);
+            const score = scoreMatch ? parseInt(scoreMatch[1]) : 5000;
+            
+            // Убираем баллы из текста для модалки
+            const cleanText = verdictText.replace(/Баллы:\s*\d+/, '').trim();
+
+            let color, title;
+            if (score > 5000) { color = '#4ade80'; title = '🏆 Победа!'; }
+            else if (score < 5000) { color = '#f87171'; title = '💀 Поражение'; }
+            else { color = '#fbbf24'; title = '🤝 Ничья'; }
+
+            document.getElementById('verdict-title').textContent = title;
+            document.getElementById('verdict-title').style.color = color;
+            
+            const circle = document.getElementById('verdict-circle');
+            circle.style.borderColor = color;
+            circle.style.color = color;
+            document.getElementById('verdict-score').textContent = score;
+            
+            document.getElementById('verdict-text').innerHTML = cleanText.replace(/\n/g, '<br>');
+            
+            modalVerdict.style.display = 'flex';
         }
 
         sendBtn.addEventListener('click', sendMessage);
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
         
-        // Старт
         loadThemes();
     </script>
 </body>
