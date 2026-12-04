@@ -466,4 +466,174 @@
         const modalVerdict = document.getElementById('modal-verdict');
 
         let history = [];
-       
+        let round = 0;
+        const MAX_ROUNDS = 5;
+        let finished = false;
+        let currentTopic = "";
+
+        const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉"];
+
+        async function loadThemes() {
+            try {
+                const res = await fetch('/api/themes');
+                const data = await res.json();
+                screenLoading.style.display = 'none';
+                screenThemes.style.display = 'flex';
+                
+                themesList.innerHTML = '';
+                data.themes.forEach((theme, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'theme-card';
+                    card.innerHTML = `
+                        <div class="theme-icon">${icons[index % icons.length]}</div>
+                        <div class="theme-text">${theme}</div>
+                    `;
+                    card.onclick = () => startSpar(theme);
+                    themesList.appendChild(card);
+                });
+            } catch (e) {
+                screenLoading.innerHTML = '<p style="color: var(--primary);">Ошибка загрузки. Обновите страницу.</p>';
+            }
+        }
+
+        function startSpar(topic) {
+            currentTopic = topic;
+            currentTopicEl.textContent = topic;
+            screenThemes.style.display = 'none';
+            screenChat.style.display = 'flex';
+            input.focus();
+            
+            addMessage('assistant', `Тема: "${topic}". Я готов. Какую позицию ты займёшь? Напиши свой первый аргумент.`);
+        }
+
+        function addMessage(role, text) {
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+            const avatar = role === 'user' ? '🧑' : '🤖';
+            
+            div.innerHTML = `
+                <div class="avatar">${avatar}</div>
+                <div class="bubble">${text.replace(/\n/g, '<br>')}</div>
+            `;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        function showTyping() {
+            const div = document.createElement('div');
+            div.className = 'message assistant';
+            div.id = 'typing-indicator';
+            div.innerHTML = `
+                <div class="avatar">🤖</div>
+                <div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>
+            `;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        function removeTyping() {
+            const el = document.getElementById('typing-indicator');
+            if (el) el.remove();
+        }
+
+        function setLoading(loading) {
+            sendBtn.disabled = loading || finished;
+            input.disabled = loading || finished;
+            if (loading) {
+                sendBtn.innerHTML = '...';
+                showTyping();
+            } else {
+                sendBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+                removeTyping();
+            }
+            if (!loading && !finished) input.focus();
+        }
+
+        async function sendMessage() {
+            const text = input.value.trim();
+            if (!text || finished) return;
+
+            input.value = '';
+            addMessage('user', text);
+            history.push({ role: 'user', text: text });
+            setLoading(true);
+
+            try {
+                const res = await fetch('/api/spar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        topic: currentTopic, 
+                        user_stance: "",
+                        user_message: text, 
+                        history: history.slice(0, -1) 
+                    })
+                });
+                if (!res.ok) throw new Error('Ошибка сервера');
+                const data = await res.json();
+                
+                setLoading(false);
+                addMessage('assistant', data.reply);
+                history.push({ role: 'assistant', text: data.reply });
+                round = data.round;
+                
+                if (round >= MAX_ROUNDS) await getVerdict(currentTopic);
+            } catch (e) {
+                setLoading(false);
+                addMessage('assistant', '❌ Произошла ошибка соединения.');
+            }
+        }
+
+        async function getVerdict(topic) {
+            finished = true;
+            setLoading(true);
+            
+            try {
+                const res = await fetch('/api/verdict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topic, history })
+                });
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                
+                setLoading(false);
+                showVerdict(data.verdict);
+                
+            } catch (e) {
+                setLoading(false);
+                addMessage('assistant', '❌ Ошибка вынесения вердикта.');
+            }
+        }
+
+        function showVerdict(verdictText) {
+            const scoreMatch = verdictText.match(/Баллы:\s*(\d+)/);
+            const score = scoreMatch ? parseInt(scoreMatch[1]) : 5000;
+            const cleanText = verdictText.replace(/Баллы:\s*\d+/, '').trim();
+
+            let color, title, emoji;
+            if (score > 5000) { color = '#4ade80'; title = 'Победа!'; emoji = '🏆'; }
+            else if (score < 5000) { color = '#f87171'; title = 'Поражение'; emoji = '💀'; }
+            else { color = '#fbbf24'; title = 'Ничья'; emoji = '🤝'; }
+
+            document.getElementById('verdict-emoji').textContent = emoji;
+            document.getElementById('verdict-title').textContent = title;
+            document.getElementById('verdict-title').style.color = color;
+            
+            const circle = document.getElementById('verdict-circle');
+            circle.style.borderColor = color;
+            circle.style.color = color;
+            document.getElementById('verdict-score').textContent = score;
+            
+            document.getElementById('verdict-text').innerHTML = cleanText.replace(/\n/g, '<br>');
+            
+            modalVerdict.style.display = 'flex';
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+        
+        loadThemes();
+    </script>
+</body>
+</html>
