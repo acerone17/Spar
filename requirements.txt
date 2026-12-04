@@ -3,3 +3,4 @@ uvicorn
 httpx
 pydantic
 sqlalchemy
+opentelemetry-api==1.45.3
