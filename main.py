@@ -212,6 +212,8 @@ async def spar(req: SparRequest):
 
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
+    print("\n[DEBUG] === НАЧАЛО ВЕРДИКТА ===")
+    
     transcript = "\n".join(
         f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}"
         for m in req.history
@@ -223,6 +225,7 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     }]
     
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
+    print("[DEBUG] Судья ответил.")
 
     user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
     ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
@@ -238,9 +241,12 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
 
     result = re.sub(r"Баллы:\s*\d+", "", result).strip()
     result += f"\n\nБаллы: {final_score}"
+    
+    print(f"[DEBUG] Итоговый счет: {final_score}")
 
-    # --- СОХРАНЯЕМ РЕЗУЛЬТАТ В БД ---
+    # --- СОХРАНЕНИЕ В БД ---
     try:
+        print("[DEBUG] Пытаюсь сохранить в БД...")
         new_debate = DebateResult(
             topic=req.topic,
             user_score=final_score,
@@ -248,11 +254,13 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
         )
         db.add(new_debate)
         db.commit()
-        print(f"[DEBUG] Результат сохранен в БД: Тема='{req.topic}', Счёт={final_score}")
+        db.refresh(new_debate) # Обновляем объект, чтобы получить ID
+        print(f"[DEBUG] ✅ РЕЗУЛЬТАТ УСПЕШНО СОХРАНЕН! ID записи: {new_debate.id}")
     except Exception as e:
-        print(f"[DEBUG] Ошибка сохранения в БД: {e}")
+        print(f"[DEBUG] ❌ ОШИБКА СОХРАНЕНИЯ В БД: {repr(e)}")
         db.rollback()
 
+    print("[DEBUG] === КОНЕЦ ВЕРДИКТА ===\n")
     return VerdictResponse(verdict=result)
 
 
