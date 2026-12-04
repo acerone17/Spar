@@ -29,7 +29,7 @@ FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
-SYSTEM_PROMPT = """Ты — опытный, но дружелюбный спорщик. Ведёшь дискуссию на тему: {topic}
+SYSTEM_PROMPT = """Ты — опытный, спорщик. Ведёшь дискуссию на тему: {topic}
 
 {stance_instruction}
 
