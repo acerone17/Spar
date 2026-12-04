@@ -29,38 +29,40 @@ FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
+# Обновленный промпт участника (требуем конкретику)
 SYSTEM_PROMPT = f"""Ты — опытный, но дружелюбный спорщик. Ведёшь дискуссию на тему: {{topic}}
 
 Правила:
-1. Ты занимаешь ПРОТИВОПОЛОЖНУЮ позицию и НЕ СОГЛАШАЕШЬСЯ с пользователем. Твоя цель — не «рассмотреть варианты», а показать слабые места его аргумента.
-2. В каждом ответе цепляйся за КОНКРЕТНОЕ слово или утверждение пользователя и парируй именно его. Не перечисляй альтернативы списком.
-3. Задавай неудобные вопросы: «А что если...?», «А как ты учтёшь...?», «Разве не логичнее...?».
-4. Если пользователь привёл сильный аргумент — коротко признай («Да, это сильный ход»), но СРАЗУ перейди к контраргументу.
-5. Ты отвечаешь ТОЛЬКО за себя. Никогда не пиши реплики за пользователя. Не имитируй диалог.
-6. Не выноси вердикт раньше {MAX_ROUNDS}-го раунда. Вердикт начинай со слова "ВЕРДИКТ:".
-7. В каждом ответе — не более 3-4 предложений. Не растекайся мыслью.
-8. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать слова "Пользователь:", "Ассистент:", "User:", "Assistant:".
+1. Ты занимаешь ПРОТИВОПОЛОЖНУЮ позицию и НЕ СОГЛАШАЕШЬСЯ с пользователем. 
+2. В каждом ответе цепляйся за КОНКРЕТНОЕ слово пользователя и парируй его. 
+3. ОБЯЗАТЕЛЬНО используй конкретные факты, исторические примеры, цифры или характеристики. НЕ пиши общими фразами!
+4. Задавай неудобные вопросы: «А как ты учтёшь...?», «Разве не логичнее...?».
+5. Ты отвечаешь ТОЛЬКО за себя. Никогда не пиши реплики за пользователя.
+6. В каждом ответе — 3-4 предложения. 
+7. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать слова "Пользователь:", "Ассистент:".
 """
 
+# Новый промпт судьи (просим ставить баллы от 0 до 10, чтобы потом посчитать самим)
 JUDGE_PROMPT = f"""Ты — независимый арбитр. Ты НЕ участвовал в споре. Твоя задача — беспристрастно оценить стенограмму дискуссии на тему: {{topic}}
 
 Правила:
-1. Оценивай АРГУМЕНТЫ, а не роли. Не отдавай победу автоматически ИИ. Если аргументы пользователя сильнее — признай его победу.
+1. Оценивай АРГУМЕНТЫ, а не роли. Если аргументы пользователя сильнее — признай его победу.
 2. Критерии:
-   (а) Логика — чьи доводы были последовательнее и меньше противоречили сами себе.
-   (б) Конкретика/факты — кто привёл более конкретные примеры, цифры, исторические случаи.
-   (в) Убедительность — чьи формулировки были ярче и точнее.
-   (г) Юмор — кто использовал уместные шутки, иронию, сарказм или неожиданные сравнения. Если юмора не было ни у кого — напиши "ничья".
-3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ, сославшись на конкретные реплики ОБЕИХ сторон.
-4. Не бойся ставить низкие баллы. Если пользователь слабо аргументировал — так и напиши.
+   (а) Логика — чьи доводы были последовательнее.
+   (б) Конкретика/факты — кто привёл больше конкретных примеров, цифр, исторических случаев.
+   (в) Убедительность — чьи формулировки были ярче.
+   (г) Юмор — кто использовал уместные шутки. Если юмора не было — ничья.
+3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ, сославшись на реплики.
+4. В конце поставь ОЦЕНКИ от 0 до 10 для каждой стороны.
 
-Формат ответа (строго придерживайся формата):
-Логика: [кто победил] — [почему, с цитатой]
-Конкретика: [кто победил] — [почему, с цитатой]
-Убедительность: [кто победил] — [почему, с цитатой]
-Юмор: [кто победил] — [почему, с цитатой]
+Строго придерживайся этого формата:
+Логика: [кто победил] — [почему]
+Конкретика: [кто победил] — [почему]
+Убедительность: [кто победил] — [почему]
+Юмор: [кто победил] — [почему]
+Оценка Пользователь: [число от 0 до 10]
+Оценка ИИ: [число от 0 до 10]
 Общий победитель: [имя]
-Баллы: [число]
 """
 
 class Message(BaseModel):
@@ -91,18 +93,22 @@ async def call_llm(messages: list, system_prompt: str = None) -> str:
     }
     if system_prompt:
         messages = [{"role": "system", "text": system_prompt}] + messages
+    
+    # ВАЖНО: Меняем модель на Pro (yandexgpt), чтобы она лучше думала
     body = {
-        "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-lite/latest",
+        "modelUri": f"gpt://{FOLDER_ID}/yandexgpt/latest", 
         "completionOptions": {
             "stream": False,
-            "temperature": 0.6,
+            "temperature": 0.5, # Снижаем температуру для большей строгости
             "maxTokens": "1500",
         },
         "messages": messages,
     }
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(url, headers=headers, json=body)
-        resp.raise_for_status()
+        if resp.status_code != 200:
+            print(f"YandexGPT Error: {resp.text}")
+            raise HTTPException(status_code=500, detail="Ошибка при обращении к ИИ")
         data = resp.json()
         return data["result"]["alternatives"][0]["message"]["text"]
 
@@ -115,7 +121,8 @@ def sanitize_reply(reply: str) -> str:
 
 @app.get("/")
 async def root():
-    return FileResponse("index.html")
+    base_dir = Path(__file__).resolve().parent
+    return FileResponse(base_dir / "index.html")
 
 @app.post("/api/spar", response_model=SparResponse)
 async def spar(req: SparRequest):
@@ -128,73 +135,41 @@ async def spar(req: SparRequest):
 
         return SparResponse(reply=reply, round=len(req.history) // 2 + 1)
     except Exception as e:
-        # Этот блок выведет ошибку в терминал и вернет её на фронтенд
-        print(f"\n❌ ОШИБКА В SPAR: {e}\n")
+        print(f"ОШИБКА В SPAR: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest):
-    # 1. Слепой судья
-    sides = ["user", "assistant"]
-    random.shuffle(sides)
-    mapping = {sides[0]: "Сторона А", sides[1]: "Сторона Б"}
-    reverse_mapping = {v: k for k, v in mapping.items()}
-
     transcript = "\n".join(
-        f"{mapping[m.role]}: {m.text}"
+        f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}"
         for m in req.history
     )
 
     judge_messages = [{
         "role": "user",
-        "text": f"Вот стенограмма спора.\n\n{transcript}\n\nВынеси вердикт по формату."
+        "text": f"Вот стенограмма спора:\n\n{transcript}\n\nВынеси вердикт строго по формату."
     }]
     
-    # Получаем ответ от судьи
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
 
-    # 2. Возвращаем имена Сторон обратно на ИИ и Пользователя
-    for label, role in reverse_mapping.items():
-        human_label = "ПОЛЬЗОВАТЕЛЬ" if role == "user" else "ИИ"
-        result = result.replace(label, human_label)
+    # Ищем оценки, которые поставил ИИ
+    user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
+    ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
 
-    # 3. Считаем победы по критериям
-    wins = {"user": 0, "assistant": 0}
-    criteria_list = ["Логика", "Конкретика", "Убедительность", "Юмор"]
-    lines = result.split("\n")
-    
-    for criterion in criteria_list:
-        for line in lines:
-            if criterion.lower() in line.lower():
-                line_upper = line.upper()
-                if "ПОЛЬЗОВАТЕЛЬ" in line_upper:
-                    wins["user"] += 1
-                    break
-                elif "ИИ" in line_upper:
-                    wins["assistant"] += 1
-                    break
+    user_score = int(user_score_match.group(1)) if user_score_match else 5
+    ai_score = int(ai_score_match.group(1)) if ai_score_match else 5
 
-    # 4. Определяем баллы (0–10000)
-    user_wins = wins["user"]
-    assistant_wins = wins["assistant"]
-    total = user_wins + assistant_wins
-
-    print(f"\n[DEBUG] Победы: Пользователь={user_wins}, ИИ={assistant_wins}, Всего={total}\n") # Отладка
-
-    if total == 0:
-        score = 5000
-    elif user_wins > assistant_wins:
-        score = 5000 + round((user_wins / total) * 5000)
-    elif assistant_wins > user_wins:
-        score = 5000 - round((assistant_wins / total) * 5000)
+    # Переводим 10-балльную шкалу в 10000-балльную для фронтенда
+    # Формула: (Твои баллы / (Твои + Баллы ИИ)) * 10000
+    total_score = user_score + ai_score
+    if total_score == 0:
+        final_score = 5000
     else:
-        score = 5000
+        final_score = round((user_score / total_score) * 10000)
 
-    # 5. Заменяем баллы в тексте
-    if re.search(r"Баллы:\s*\d+", result):
-        result = re.sub(r"Баллы:\s*\d+", f"Баллы: {score}", result)
-    else:
-        result += f"\nБаллы: {score}"
+    # Убираем старые баллы из текста (если нейросеть их написала) и добавляем наши
+    result = re.sub(r"Баллы:\s*\d+", "", result).strip()
+    result += f"\n\nБаллы: {final_score}"
 
     return VerdictResponse(verdict=result)
 
