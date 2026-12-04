@@ -11,7 +11,6 @@ import os
 import sys
 import io
 import logging
-import datetime
 
 # Импорт базы данных
 from database import SessionLocal, DebateResult
@@ -158,7 +157,6 @@ async def root():
 
 @app.get("/api/debug-db")
 async def debug_db(db: Session = Depends(get_db)):
-    """Эндпоинт для проверки базы данных прямо в браузере"""
     results = db.query(DebateResult).order_by(DebateResult.id.desc()).all()
     return {
         "total_debates": len(results),
@@ -172,6 +170,27 @@ async def debug_db(db: Session = Depends(get_db)):
             for r in results
         ]
     }
+
+
+@app.get("/api/leaderboard")
+async def get_leaderboard(db: Session = Depends(get_db)):
+    """Возвращает топ-10 лучших результатов споров"""
+    try:
+        top_results = db.query(DebateResult).order_by(DebateResult.user_score.desc()).limit(10).all()
+        
+        leaderboard = []
+        for idx, res in enumerate(top_results):
+            leaderboard.append({
+                "rank": idx + 1,
+                "topic": res.topic,
+                "score": res.user_score,
+                "date": res.created_at.strftime("%d.%m.%Y") if res.created_at else ""
+            })
+            
+        return {"leaderboard": leaderboard}
+    except Exception as e:
+        logger.error(f"Ошибка получения таблицы лидеров: {e}")
+        return {"leaderboard": []}
 
 
 @app.get("/api/themes")
@@ -265,7 +284,6 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     
     logger.info(f"Итоговый счет пользователя: {final_score}")
 
-    # --- СОХРАНЕНИЕ В БД ---
     try:
         logger.info("Пытаюсь сохранить в БД...")
         new_debate = DebateResult(
@@ -284,8 +302,6 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     logger.info("=== КОНЕЦ ВЕРДИКТА ===")
     return VerdictResponse(verdict=result)
 
-
-print("🚀🚀🚀 ВНИМАНИЕ! ЭТО НОВЫЙ КОД! ВЕРСИЯ 3.0! 🚀🚀🚀")
 
 if __name__ == "__main__":
     import uvicorn
