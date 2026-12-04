@@ -74,9 +74,27 @@
         .subtitle {
             color: var(--text-muted);
             text-align: center;
-            margin-bottom: 40px;
+            margin-bottom: 20px;
             font-size: 16px;
         }
+        
+        #btn-leaderboard {
+            margin: 0 auto 30px auto; 
+            padding: 12px 24px; 
+            background: rgba(255,255,255,0.05); 
+            border: 1px solid var(--glass-border); 
+            color: #fff; 
+            border-radius: 12px; 
+            cursor: pointer; 
+            font-size: 15px; 
+            font-weight: 600; 
+            transition: all 0.2s;
+        }
+        #btn-leaderboard:hover {
+            background: rgba(255, 42, 95, 0.1);
+            border-color: var(--primary);
+        }
+
         .themes-grid {
             display: grid;
             grid-template-columns: 1fr;
@@ -275,7 +293,7 @@
         .chat-input-area button:hover { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(255, 42, 95, 0.4); }
         .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
 
-        #modal-verdict {
+        #modal-verdict, #modal-leaderboard {
             display: none;
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -373,6 +391,7 @@
         <div id="screen-themes" style="display: none;">
             <h1 class="title">Выбери тему</h1>
             <p class="subtitle">ИИ займёт противоположную позицию. Докажи, что ты прав.</p>
+            <button id="btn-leaderboard">🏆 Таблица лидеров</button>
             <div class="themes-grid" id="themes-list"></div>
         </div>
 
@@ -405,9 +424,21 @@
             </div>
         </div>
 
+        <!-- Модальное окно Лидеров -->
+        <div id="modal-leaderboard">
+            <div class="verdict-card" style="padding: 30px;">
+                <h2 style="margin-bottom: 20px; font-size: 24px;">🏆 Зал Славы</h2>
+                <div id="leaderboard-list" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; max-height: 300px; overflow-y: auto; text-align: left;">
+                    <!-- Сюда будут загружаться данные -->
+                </div>
+                <button class="btn-modal" onclick="document.getElementById('modal-leaderboard').style.display='none'">Закрыть</button>
+            </div>
+        </div>
+
     </div>
 
     <script>
+        // --- Анимация фона (частицы) ---
         const canvas = document.getElementById('canvas-bg');
         const ctx = canvas.getContext('2d');
         let particles = [];
@@ -464,6 +495,7 @@
         const currentTopicEl = document.getElementById('current-topic');
         
         const modalVerdict = document.getElementById('modal-verdict');
+        const modalLeaderboard = document.getElementById('modal-leaderboard');
 
         let history = [];
         let round = 0;
@@ -629,6 +661,52 @@
             
             modalVerdict.style.display = 'flex';
         }
+
+        // Логика для таблицы лидеров
+        document.getElementById('btn-leaderboard').addEventListener('click', async () => {
+            const list = document.getElementById('leaderboard-list');
+            list.innerHTML = '<div style="text-align:center; color: var(--text-muted);">Загрузка...</div>';
+            modalLeaderboard.style.display = 'flex';
+
+            try {
+                const res = await fetch('/api/leaderboard');
+                const data = await res.json();
+                
+                if (data.leaderboard.length === 0) {
+                    list.innerHTML = '<div style="text-align:center; color: var(--text-muted);">Пока нет результатов. Стань первым!</div>';
+                    return;
+                }
+
+                list.innerHTML = '';
+                data.leaderboard.forEach(item => {
+                    const row = document.createElement('div');
+                    row.style.display = 'flex';
+                    row.style.justifyContent = 'space-between';
+                    row.style.alignItems = 'center';
+                    row.style.padding = '12px';
+                    row.style.background = 'rgba(255,255,255,0.03)';
+                    row.style.borderRadius = '10px';
+                    row.style.border = '1px solid var(--glass-border)';
+                    
+                    let medal = '';
+                    if (item.rank === 1) { medal = '🥇'; row.style.background = 'rgba(255, 215, 0, 0.1)'; row.style.borderColor = 'rgba(255, 215, 0, 0.3)'; }
+                    else if (item.rank === 2) { medal = '🥈'; row.style.background = 'rgba(192, 192, 192, 0.1)'; row.style.borderColor = 'rgba(192, 192, 192, 0.3)'; }
+                    else if (item.rank === 3) { medal = '🥉'; row.style.background = 'rgba(205, 127, 50, 0.1)'; row.style.borderColor = 'rgba(205, 127, 50, 0.3)'; }
+                    else { medal = `<span style="color: var(--text-muted); font-weight: bold; width: 24px; display: inline-block; text-align: center;">#${item.rank}</span>`; }
+
+                    row.innerHTML = `
+                        <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
+                            <span style="font-size: 18px; flex-shrink: 0;">${medal}</span>
+                            <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: #e2e8f0; max-width: 200px;" title="${item.topic}">${item.topic}</div>
+                        </div>
+                        <div style="font-weight: 700; color: var(--primary); font-size: 15px; flex-shrink: 0;">${item.score}</div>
+                    `;
+                    list.appendChild(row);
+                });
+            } catch (e) {
+                list.innerHTML = '<div style="text-align:center; color: var(--primary);">Ошибка загрузки</div>';
+            }
+        });
 
         sendBtn.addEventListener('click', sendMessage);
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
