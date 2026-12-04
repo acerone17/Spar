@@ -29,10 +29,12 @@ FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
-SYSTEM_PROMPT = f"""Ты — опытный, но дружелюбный спорщик. Ведёшь дискуссию на тему: {{topic}}
+SYSTEM_PROMPT = """Ты — опытный, но дружелюбный спорщик. Ведёшь дискуссию на тему: {topic}
+
+{stance_instruction}
 
 Правила:
-1. Ты занимаешь ПРОТИВОПОЛОЖНУЮ позицию и НЕ СОГЛАШАЕШЬСЯ с пользователем. 
+1. Ты НЕ СОГЛАШАЕШЬСЯ с пользователем. Твоя цель — показать слабые места его аргумента.
 2. В каждом ответе цепляйся за КОНКРЕТНОЕ слово пользователя и парируй его. 
 3. ОБЯЗАТЕЛЬНО используй конкретные факты, исторические примеры, цифры или характеристики. НЕ пиши общими фразами!
 4. Задавай неудобные вопросы: «А как ты учтёшь...?», «Разве не логичнее...?».
@@ -69,6 +71,7 @@ class Message(BaseModel):
 
 class SparRequest(BaseModel):
     topic: str
+    user_stance: str = ""  # <-- НОВОЕ ПОЛЕ: позиция/тезис пользователя
     user_message: str
     history: List[Message] = []
 
@@ -95,7 +98,6 @@ async def call_llm(messages: list, system_prompt: str = None) -> str:
         messages = [{"role": "system", "text": system_prompt}] + messages
     
     body = {
-        # Используем явный URI для 5.1 Pro
         "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
         "completionOptions": {
             "stream": False,
@@ -138,11 +140,21 @@ async def root():
 @app.post("/api/spar", response_model=SparResponse)
 async def spar(req: SparRequest):
     try:
-        print(f"\n[DEBUG] Получен запрос. Тема: {req.topic}, История: {len(req.history)} сообщений")
+        print(f"\n[DEBUG] Получен запрос. Тема: {req.topic}, Позиция: {req.user_stance}")
+        
+        # Формируем инструкцию для ИИ в зависимости от того, выбрал ли пользователь сторону
+        if req.user_stance:
+            stance_instruction = f"Пользователь занял позицию: '{req.user_stance}'. Твоя задача — занять ПРОТИВОПОЛОЖНУЮ позицию и спорить с этим утверждением."
+        else:
+            stance_instruction = "Ты сам должен определить противоположную позицию по теме и спорить с пользователем."
+
         messages = [{"role": m.role, "text": m.text} for m in req.history]
         messages.append({"role": "user", "text": req.user_message})
 
-        reply = await call_llm(messages, system_prompt=SYSTEM_PROMPT.format(topic=req.topic))
+        # Передаем инструкцию в системный промпт
+        prompt = SYSTEM_PROMPT.format(topic=req.topic, stance_instruction=stance_instruction)
+        
+        reply = await call_llm(messages, system_prompt=prompt)
         reply = sanitize_reply(reply)
 
         return SparResponse(reply=reply, round=len(req.history) // 2 + 1)
