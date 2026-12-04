@@ -1,20 +1,23 @@
-from sqlalchemy import create_engine, Column, Integer, String, DateTime
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+import os
 import datetime
+from sqlalchemy import create_engine, Column, Integer, String, DateTime
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-# База данных будет храниться в файле spar.db
+# Убедимся, что папка для базы данных существует (нужно для Railway Volume)
+os.makedirs("/app/data", exist_ok=True)
+
+# Путь к базе данных (4 слэша для абсолютного пути)
 SQLALCHEMY_DATABASE_URL = "sqlite:////app/data/spar.db"
 
-# connect_args={"check_same_thread": False} нужно только для SQLite
+# connect_args нужен только для SQLite
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
 )
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
-# Таблица для сохранения истории споров
 class DebateResult(Base):
     __tablename__ = "debate_results"
 
