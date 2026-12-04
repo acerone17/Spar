@@ -10,11 +10,16 @@ import re
 import os
 import sys
 import io
+import logging
+import datetime
 
-# Импортируем нашу базу данных
+# Импорт базы данных
 from database import SessionLocal, DebateResult
 
-# Настройка кодировки
+# Настройка логирования для Railway
+logger = logging.getLogger("uvicorn.error")
+
+# Настройка кодировки для Windows
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
@@ -32,7 +37,6 @@ FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
-# Промпт для генерации тем (остался без изменений)
 THEMES_PROMPT = """Ты — генератор интересных тем для споров. Придумай ровно 5 актуальных, неоднозначных и интересных тем для дискуссии на русском языке.
 Правила:
 1. Темы должны быть такими, чтобы у людей могли быть разные мнения.
@@ -101,7 +105,6 @@ class VerdictResponse(BaseModel):
     verdict: str
 
 
-# Зависимость для получения сессии БД в эндпоинтах
 def get_db():
     db = SessionLocal()
     try:
@@ -133,7 +136,7 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(url, headers=headers, json=body)
         if resp.status_code != 200:
-            print(f"[DEBUG] YandexGPT Error: {resp.text}")
+            logger.error(f"YandexGPT Error: {resp.text}")
             raise HTTPException(status_code=500, detail=f"Yandex Error: {resp.text}")
         data = resp.json()
         return data["result"]["alternatives"][0]["message"]["text"]
@@ -151,6 +154,24 @@ def sanitize_reply(reply: str) -> str:
 async def root():
     base_dir = Path(__file__).resolve().parent
     return FileResponse(base_dir / "index.html")
+
+
+@app.get("/api/debug-db")
+async def debug_db(db: Session = Depends(get_db)):
+    """Эндпоинт для проверки базы данных прямо в браузере"""
+    results = db.query(DebateResult).order_by(DebateResult.id.desc()).all()
+    return {
+        "total_debates": len(results),
+        "results": [
+            {
+                "id": r.id, 
+                "topic": r.topic, 
+                "user_score": r.user_score,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else None
+            } 
+            for r in results
+        ]
+    }
 
 
 @app.get("/api/themes")
@@ -177,7 +198,7 @@ async def get_themes():
         
         return {"themes": themes[:5]}
     except Exception as e:
-        print(f"[DEBUG] Ошибка генерации тем: {e}")
+        logger.error(f"Ошибка генерации тем: {e}")
         return {"themes": [
             "Искусство против ИИ: может ли нейросеть создать шедевр?",
             "Удалённая работа: свобода или ловушка?",
@@ -206,13 +227,13 @@ async def spar(req: SparRequest):
 
         return SparResponse(reply=reply, round=len(req.history) // 2 + 1)
     except Exception as e:
-        print(f"[DEBUG] ОШИБКА В SPAR: {repr(e)}")
+        logger.error(f"ОШИБКА В SPAR: {repr(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
-    print("\n[DEBUG] === НАЧАЛО ВЕРДИКТА ===")
+    logger.info("=== НАЧАЛО ВЕРДИКТА ===")
     
     transcript = "\n".join(
         f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}"
@@ -225,7 +246,7 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     }]
     
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
-    print("[DEBUG] Судья ответил.")
+    logger.info("Судья ответил.")
 
     user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
     ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
@@ -242,11 +263,11 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     result = re.sub(r"Баллы:\s*\d+", "", result).strip()
     result += f"\n\nБаллы: {final_score}"
     
-    print(f"[DEBUG] Итоговый счет: {final_score}")
+    logger.info(f"Итоговый счет пользователя: {final_score}")
 
     # --- СОХРАНЕНИЕ В БД ---
     try:
-        print("[DEBUG] Пытаюсь сохранить в БД...")
+        logger.info("Пытаюсь сохранить в БД...")
         new_debate = DebateResult(
             topic=req.topic,
             user_score=final_score,
@@ -254,15 +275,17 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
         )
         db.add(new_debate)
         db.commit()
-        db.refresh(new_debate) # Обновляем объект, чтобы получить ID
-        print(f"[DEBUG] ✅ РЕЗУЛЬТАТ УСПЕШНО СОХРАНЕН! ID записи: {new_debate.id}")
+        db.refresh(new_debate)
+        logger.info(f"✅ РЕЗУЛЬТАТ УСПЕШНО СОХРАНЕН! ID записи: {new_debate.id}")
     except Exception as e:
-        print(f"[DEBUG] ❌ ОШИБКА СОХРАНЕНИЯ В БД: {repr(e)}")
+        logger.error(f"❌ ОШИБКА СОХРАНЕНИЯ В БД: {repr(e)}")
         db.rollback()
 
-    print("[DEBUG] === КОНЕЦ ВЕРДИКТА ===\n")
+    logger.info("=== КОНЕЦ ВЕРДИКТА ===")
     return VerdictResponse(verdict=result)
 
+
+print("🚀🚀🚀 ВНИМАНИЕ! ЭТО НОВЫЙ КОД! ВЕРСИЯ 3.0! 🚀🚀🚀")
 
 if __name__ == "__main__":
     import uvicorn
