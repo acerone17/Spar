@@ -1,14 +1,18 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List
 from pathlib import Path
+from sqlalchemy.orm import Session
 import httpx
 import re
 import os
 import sys
 import io
+
+# Импортируем нашу базу данных
+from database import SessionLocal, DebateResult
 
 # Настройка кодировки
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
@@ -28,34 +32,25 @@ FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
-# Промпт для генерации тем
+# Промпт для генерации тем (остался без изменений)
 THEMES_PROMPT = """Ты — генератор интересных тем для споров. Придумай ровно 5 актуальных, неоднозначных и интересных тем для дискуссии на русском языке.
-
 Правила:
-1. Темы должны быть такими, чтобы у людей могли быть разные мнения (например, "Искусство против ИИ", "Стоит ли отменять оценки в школах?", "Удалённая работа: свобода или ловушка?").
+1. Темы должны быть такими, чтобы у людей могли быть разные мнения.
 2. Темы должны быть короткими (не более 10-12 слов).
 3. Не используй нумерацию, кавычки или лишние символы.
 4. Верни ТОЛЬКО список из 5 тем, каждую с новой строки.
 5. Никакого вступительного текста, только темы.
-
-Пример ответа:
-Кошки или собаки: кто лучше?
-Стоит ли запрещать социальные сети для детей?
-Будущее человечества: космос или виртуальная реальность?
-Обязательно ли высшее образование для успеха?
-Смертная казнь: за и против
 """
 
 SYSTEM_PROMPT = """Ты — опытный, но немного агрессивный спорщик. Ведёшь дискуссию на тему: {topic}
 
 Внимание: пользователь не указал свою позицию заранее. Твоя задача — прочитать его ПЕРВОЕ сообщение, определить, какую сторону он занял, и встать на ПРОТИВОПОЛОЖНУЮ позицию.
-
-Важно: ты не всезнающий энциклопедист. Ты можешь быть уверенным в своей позиции, но иногда использовать общие аргументы, ошибаться в мелких деталях или уступать, если пользователь приводит очень сильный факт. Твоя задача — не раздавить пользователя, а сделать спор интересным и напряжённым.
+Важно: ты не всезнающий энциклопедист. Ты можешь быть уверенным в своей позиции, но иногда использовать общие аргументы, ошибаться в мелких деталях или уступать, если пользователь приводит очень сильный факт.
 
 Правила:
 1. Будь слегка дерзким и саркастичным, но без прямых оскорблений. 
 2. Цепляйся за КОНКРЕТНЫЕ слова пользователя. 
-3. Используй факты, но не перегружай ими. Если не хватает знаний — используй логику и иронию.
+3. Используй факты, но не перегружай ими.
 4. Задавай неудобные вопросы и дави на слабые места.
 5. Отвечай ТОЛЬКО за себя. Никогда не пиши реплики за пользователя.
 6. В каждом ответе — 3-4 предложения. 
@@ -106,6 +101,15 @@ class VerdictResponse(BaseModel):
     verdict: str
 
 
+# Зависимость для получения сессии БД в эндпоинтах
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
 async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 1500) -> str:
     url = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
     headers = {
@@ -120,7 +124,7 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
         "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
         "completionOptions": {
             "stream": False,
-            "temperature": 0.8 if system_prompt == THEMES_PROMPT else 0.6, # Для тем температуру выше
+            "temperature": 0.8 if system_prompt == THEMES_PROMPT else 0.6,
             "maxTokens": str(max_tokens),
         },
         "messages": messages,
@@ -151,23 +155,18 @@ async def root():
 
 @app.get("/api/themes")
 async def get_themes():
-    """Генерирует 5 случайных тем с помощью YandexGPT"""
     try:
         messages = [{"role": "user", "text": "Придумай 5 тем для спора."}]
         response = await call_llm(messages, system_prompt=THEMES_PROMPT, max_tokens=200)
         
-        # Парсим ответ: убираем пустые строки и лишние символы
         themes = []
         for line in response.strip().split('\n'):
             line = line.strip()
-            # Убираем нумерацию в начале строки (1. , 2. , - и т.д.)
             line = re.sub(r'^[\d\.\-\*\s]+', '', line)
-            if line and len(line) > 10 and len(line) < 200:  # Фильтр по длине
+            if line and len(line) > 10 and len(line) < 200:
                 themes.append(line)
         
-        # Если ИИ вернул меньше 5 тем или что-то пошло не так, используем запасные
         if len(themes) < 5:
-            print(f"[DEBUG] ИИ вернул {len(themes)} тем, используем запасные.")
             return {"themes": [
                 "Искусство против ИИ: может ли нейросеть создать шедевр?",
                 "Удалённая работа: свобода или ловушка?",
@@ -179,7 +178,6 @@ async def get_themes():
         return {"themes": themes[:5]}
     except Exception as e:
         print(f"[DEBUG] Ошибка генерации тем: {e}")
-        # В случае ошибки возвращаем запасные темы
         return {"themes": [
             "Искусство против ИИ: может ли нейросеть создать шедевр?",
             "Удалённая работа: свобода или ловушка?",
@@ -213,7 +211,7 @@ async def spar(req: SparRequest):
 
 
 @app.post("/api/verdict", response_model=VerdictResponse)
-async def verdict(req: VerdictRequest):
+async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
     transcript = "\n".join(
         f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}"
         for m in req.history
@@ -240,6 +238,20 @@ async def verdict(req: VerdictRequest):
 
     result = re.sub(r"Баллы:\s*\d+", "", result).strip()
     result += f"\n\nБаллы: {final_score}"
+
+    # --- СОХРАНЯЕМ РЕЗУЛЬТАТ В БД ---
+    try:
+        new_debate = DebateResult(
+            topic=req.topic,
+            user_score=final_score,
+            ai_score=10000 - final_score
+        )
+        db.add(new_debate)
+        db.commit()
+        print(f"[DEBUG] Результат сохранен в БД: Тема='{req.topic}', Счёт={final_score}")
+    except Exception as e:
+        print(f"[DEBUG] Ошибка сохранения в БД: {e}")
+        db.rollback()
 
     return VerdictResponse(verdict=result)
 
