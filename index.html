@@ -293,6 +293,36 @@
         .chat-input-area button:hover { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(255, 42, 95, 0.4); }
         .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
 
+        /* Панель действий после игры */
+        #verdict-actions {
+            display: none; 
+            padding: 15px 28px; 
+            background: rgba(0,0,0,0.4); 
+            border-top: 1px solid var(--glass-border); 
+            justify-content: center; 
+            gap: 15px;
+        }
+        #verdict-actions button {
+            padding: 12px 24px; 
+            border-radius: 12px; 
+            font-weight: 600; 
+            cursor: pointer;
+            border: none;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        #btn-show-verdict {
+            background: var(--primary); 
+            color: #fff; 
+            box-shadow: 0 4px 15px rgba(255, 42, 95, 0.3);
+        }
+        #btn-show-verdict:hover { background: var(--primary-hover); }
+        .btn-new-game {
+            background: rgba(255,255,255,0.1); 
+            color: #fff; 
+        }
+        .btn-new-game:hover { background: rgba(255,255,255,0.2); }
+
         #modal-verdict, #modal-leaderboard {
             display: none;
             position: absolute;
@@ -374,6 +404,8 @@
             .chat-input-area { padding: 15px; }
             .chat-header { padding: 15px 20px; }
             .message { max-width: 90%; }
+            #verdict-actions { flex-direction: column; padding: 15px; }
+            #verdict-actions button { width: 100%; }
         }
     </style>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -407,10 +439,18 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                 </button>
             </div>
+            <!-- Панель после игры -->
+            <div id="verdict-actions">
+                <button id="btn-show-verdict">🏆 Показать вердикт</button>
+                <button class="btn-new-game" onclick="location.reload()">Новый спор</button>
+            </div>
         </div>
 
+        <!-- Модалка Вердикта -->
         <div id="modal-verdict">
             <div class="verdict-card">
+                <button onclick="document.getElementById('modal-verdict').style.display='none'" style="position: absolute; top: 15px; right: 15px; background: transparent; border: none; color: var(--text-muted); font-size: 28px; cursor: pointer; transition: color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='var(--text-muted)'">×</button>
+                
                 <div class="verdict-emoji" id="verdict-emoji">🏆</div>
                 <h2 id="verdict-title">Вердикт</h2>
                 <div class="score-circle" id="verdict-circle">
@@ -420,11 +460,11 @@
                 <div class="verdict-text-box" id="verdict-text">
                     Текст вердикта...
                 </div>
-                <button class="btn-modal" onclick="location.reload()">Спорить ещё</button>
+                <button class="btn-modal" style="background: rgba(255,255,255,0.1); color: #fff;" onclick="document.getElementById('modal-verdict').style.display='none'">Вернуться в чат</button>
             </div>
         </div>
 
-        <!-- Модальное окно Лидеров -->
+        <!-- Модалка Лидеров -->
         <div id="modal-leaderboard">
             <div class="verdict-card" style="padding: 30px;">
                 <h2 style="margin-bottom: 20px; font-size: 24px;">🏆 Зал Славы</h2>
@@ -438,7 +478,6 @@
     </div>
 
     <script>
-        // --- Анимация фона (частицы) ---
         const canvas = document.getElementById('canvas-bg');
         const ctx = canvas.getContext('2d');
         let particles = [];
@@ -660,7 +699,17 @@
             document.getElementById('verdict-text').innerHTML = cleanText.replace(/\n/g, '<br>');
             
             modalVerdict.style.display = 'flex';
+            
+            // Показываем панель с кнопками внизу чата
+            document.getElementById('verdict-actions').style.display = 'flex';
+            // Скрываем поле ввода, так как игра окончена
+            document.querySelector('.chat-input-area').style.display = 'none';
         }
+
+        // Обработчик кнопки "Показать вердикт"
+        document.getElementById('btn-show-verdict').addEventListener('click', () => {
+            modalVerdict.style.display = 'flex';
+        });
 
         // Логика для таблицы лидеров
         document.getElementById('btn-leaderboard').addEventListener('click', async () => {
