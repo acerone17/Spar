@@ -4,7 +4,7 @@ from sqlalchemy.orm import sessionmaker
 import datetime
 
 # База данных будет храниться в файле spar.db
-SQLALCHEMY_DATABASE_URL = "sqlite:///./spar.db"
+SQLALCHEMY_DATABASE_URL = "sqlite:////app/data/spar.db"
 
 # connect_args={"check_same_thread": False} нужно только для SQLite
 engine = create_engine(
