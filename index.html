@@ -13,7 +13,6 @@
             --text-muted: #a1a1aa;
             --glass-border: rgba(255, 255, 255, 0.08);
             --glass-bg: rgba(20, 20, 30, 0.6);
-            --glass-highlight: rgba(255, 255, 255, 0.15);
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
@@ -29,7 +28,6 @@
             position: relative;
         }
 
-        /* Анимированный фон из частиц */
         #canvas-bg {
             position: absolute;
             top: 0; left: 0;
@@ -38,14 +36,12 @@
             opacity: 0.4;
         }
 
-        /* Основной контейнер */
         .app-container {
             width: 100%;
             max-width: 800px;
             height: 90vh;
             background: var(--glass-bg);
             backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
             border: 1px solid var(--glass-border);
             border-radius: 28px;
             box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.7), 0 0 60px rgba(255, 42, 95, 0.1);
@@ -56,7 +52,6 @@
             overflow: hidden;
         }
 
-        /* --- Экран 1: Выбор темы --- */
         #screen-themes {
             display: flex;
             flex-direction: column;
@@ -75,7 +70,6 @@
             -webkit-text-fill-color: transparent;
             margin-bottom: 12px;
             text-align: center;
-            letter-spacing: -1px;
         }
         .subtitle {
             color: var(--text-muted);
@@ -101,7 +95,6 @@
             position: relative;
             overflow: hidden;
         }
-        /* Эффект блика */
         .theme-card::after {
             content: '';
             position: absolute;
@@ -112,7 +105,6 @@
             transition: left 0.5s;
         }
         .theme-card:hover::after { left: 150%; }
-
         .theme-card:hover {
             background: rgba(255, 42, 95, 0.05);
             border-color: rgba(255, 42, 95, 0.4);
@@ -135,7 +127,6 @@
             color: #e2e8f0;
         }
 
-        /* --- Экран 2: Чат --- */
         #screen-chat {
             display: none;
             flex-direction: column;
@@ -235,7 +226,6 @@
             border-bottom-left-radius: 4px;
         }
 
-        /* Индикатор печати */
         .typing { display: flex; gap: 5px; padding: 8px 0; }
         .typing span {
             width: 6px; height: 6px; background: var(--text-muted); border-radius: 50%;
@@ -285,7 +275,6 @@
         .chat-input-area button:hover { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(255, 42, 95, 0.4); }
         .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
 
-        /* --- Модальное окно вердикта --- */
         #modal-verdict {
             display: none;
             position: absolute;
@@ -346,7 +335,6 @@
         .btn-modal { width: 100%; padding: 18px; border-radius: 16px; border: none; font-weight: 600; font-size: 16px; cursor: pointer; background: var(--primary); color: #fff; transition: all 0.2s; box-shadow: 0 4px 15px rgba(255, 42, 95, 0.3); }
         .btn-modal:hover { background: var(--primary-hover); transform: translateY(-2px); box-shadow: 0 8px 25px rgba(255, 42, 95, 0.4); }
 
-        /* Загрузка */
         .loading { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; gap: 20px; }
         .spinner {
             width: 50px; height: 50px;
@@ -377,20 +365,17 @@
     
     <div class="app-container">
         
-        <!-- Экран загрузки -->
         <div id="screen-loading" class="loading">
             <div class="spinner"></div>
             <p style="color: var(--text-muted); font-weight: 500; letter-spacing: 1px;">АНАЛИЗ ТЕМ...</p>
         </div>
 
-        <!-- Экран выбора темы -->
         <div id="screen-themes" style="display: none;">
             <h1 class="title">Выбери тему</h1>
             <p class="subtitle">ИИ займёт противоположную позицию. Докажи, что ты прав.</p>
             <div class="themes-grid" id="themes-list"></div>
         </div>
 
-        <!-- Экран чата -->
         <div id="screen-chat">
             <div class="chat-header">
                 <h2 id="current-topic">Тема</h2>
@@ -405,7 +390,6 @@
             </div>
         </div>
 
-        <!-- Модальное окно вердикта -->
         <div id="modal-verdict">
             <div class="verdict-card">
                 <div class="verdict-emoji" id="verdict-emoji">🏆</div>
@@ -424,7 +408,6 @@
     </div>
 
     <script>
-        // --- Анимация фона (частицы) ---
         const canvas = document.getElementById('canvas-bg');
         const ctx = canvas.getContext('2d');
         let particles = [];
@@ -469,7 +452,6 @@
             requestAnimationFrame(animate);
         }
         animate();
-        // ---------------------------------
 
         const chat = document.getElementById('chat');
         const input = document.getElementById('input');
@@ -484,175 +466,4 @@
         const modalVerdict = document.getElementById('modal-verdict');
 
         let history = [];
-        let round = 0;
-        const MAX_ROUNDS = 5;
-        let finished = false;
-        let currentTopic = "";
-        let isFirstMessage = true; // Флаг для первого сообщения
-
-        const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉"];
-
-        async function loadThemes() {
-            try {
-                const res = await fetch('/api/themes');
-                const data = await res.json();
-                screenLoading.style.display = 'none';
-                screenThemes.style.display = 'flex';
-                
-                themesList.innerHTML = '';
-                data.themes.forEach((theme, index) => {
-                    const card = document.createElement('div');
-                    card.className = 'theme-card';
-                    card.innerHTML = `
-                        <div class="theme-icon">${icons[index % icons.length]}</div>
-                        <div class="theme-text">${theme}</div>
-                    `;
-                    card.onclick = () => startSpar(theme);
-                    themesList.appendChild(card);
-                });
-            } catch (e) {
-                screenLoading.innerHTML = '<p style="color: var(--primary);">Ошибка загрузки. Обновите страницу.</p>';
-            }
-        }
-
-        function startSpar(topic) {
-            currentTopic = topic;
-            currentTopicEl.textContent = topic;
-            screenThemes.style.display = 'none';
-            screenChat.style.display = 'flex';
-            input.focus();
-            
-            addMessage('assistant', `Тема: "${topic}". Я готов. Какую позицию ты займёшь? Напиши свой первый аргумент.`);
-        }
-
-        function addMessage(role, text) {
-            const div = document.createElement('div');
-            div.className = `message ${role}`;
-            const avatar = role === 'user' ? '🧑' : '🤖';
-            
-            div.innerHTML = `
-                <div class="avatar">${avatar}</div>
-                <div class="bubble">${text.replace(/\n/g, '<br>')}</div>
-            `;
-            chat.appendChild(div);
-            chat.scrollTop = chat.scrollHeight;
-        }
-
-        function showTyping() {
-            const div = document.createElement('div');
-            div.className = 'message assistant';
-            div.id = 'typing-indicator';
-            div.innerHTML = `
-                <div class="avatar">🤖</div>
-                <div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>
-            `;
-            chat.appendChild(div);
-            chat.scrollTop = chat.scrollHeight;
-        }
-
-        function removeTyping() {
-            const el = document.getElementById('typing-indicator');
-            if (el) el.remove();
-        }
-
-        function setLoading(loading) {
-            sendBtn.disabled = loading || finished;
-            input.disabled = loading || finished;
-            if (loading) {
-                sendBtn.innerHTML = '...';
-                showTyping();
-            } else {
-                sendBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
-                removeTyping();
-            }
-            if (!loading && !finished) input.focus();
-        }
-
-        async function sendMessage() {
-            const text = input.value.trim();
-            if (!text || finished) return;
-
-            input.value = '';
-            addMessage('user', text);
-            history.push({ role: 'user', text: text });
-            setLoading(true);
-
-            try {
-                const res = await fetch('/api/spar', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        topic: currentTopic, 
-                        user_stance: "", // Теперь всегда пусто, ИИ сам определит
-                        user_message: text, 
-                        history: history.slice(0, -1) 
-                    })
-                });
-                if (!res.ok) throw new Error('Ошибка сервера');
-                const data = await res.json();
-                
-                setLoading(false);
-                addMessage('assistant', data.reply);
-                history.push({ role: 'assistant', text: data.reply });
-                round = data.round;
-                
-                if (round >= MAX_ROUNDS) await getVerdict(currentTopic);
-            } catch (e) {
-                setLoading(false);
-                addMessage('assistant', '❌ Произошла ошибка соединения.');
-            }
-        }
-
-        async function getVerdict(topic) {
-            finished = true;
-            setLoading(true);
-            
-            try {
-                const res = await fetch('/api/verdict', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ topic, history })
-                });
-                if (!res.ok) throw new Error();
-                const data = await res.json();
-                
-                setLoading(false);
-                showVerdict(data.verdict);
-                
-            } catch (e) {
-                setLoading(false);
-                addMessage('assistant', '❌ Ошибка вынесения вердикта.');
-            }
-        }
-
-        function showVerdict(verdictText) {
-            const scoreMatch = verdictText.match(/Баллы:\s*(\d+)/);
-            const score = scoreMatch ? parseInt(scoreMatch[1]) : 5000;
-            const cleanText = verdictText.replace(/Баллы:\s*\d+/, '').trim();
-
-            let color, title, emoji;
-            if (score > 5000) { color = '#4ade80'; title = 'Победа!'; emoji = '🏆'; }
-            else if (score < 5000) { color = '#f87171'; title = 'Поражение'; emoji = '💀'; }
-            else { color = '#fbbf24'; title = 'Ничья'; emoji = '🤝'; }
-
-            document.getElementById('verdict-emoji').textContent = emoji;
-            document.getElementById('verdict-title').textContent = title;
-            document.getElementById('verdict-title').style.color = color;
-            
-            const circle = document.getElementById('verdict-circle');
-            circle.style.borderColor = color;
-            circle.style.color = color;
-            document.getElementById('verdict-score').textContent = score;
-            
-            document.getElementById('verdict-text').innerHTML = cleanText.replace(/\n/g, '<br>');
-            
-            modalVerdict.style.display = 'flex';
-        }
-
-        sendBtn.addEventListener('click', sendMessage);
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
-        
-        loadThemes();
-    </script>
-</body>
-</html>
+       
