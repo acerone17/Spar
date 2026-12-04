@@ -1,16 +1,16 @@
-from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List
-import httpx
 from pathlib import Path
-import random
+import httpx
 import re
 import os
 import sys
 import io
+
+# Настройка кодировки для Windows (чтобы не падало при выводе русских букв)
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
@@ -23,14 +23,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- ВСТАВЬ СВОИ ЗНАЧЕНИЯ ---
-
+# --- ВСТАВЬ СВОИ ЗНАЧЕНИЯ (или используй переменные окружения на Railway) ---
 API_KEY = os.getenv("API_KEY")
 FOLDER_ID = os.getenv("FOLDER_ID")
 
 MAX_ROUNDS = 5
 
-# Обновленный промпт участника (требуем конкретику)
 SYSTEM_PROMPT = f"""Ты — опытный, но дружелюбный спорщик. Ведёшь дискуссию на тему: {{topic}}
 
 Правила:
@@ -43,7 +41,6 @@ SYSTEM_PROMPT = f"""Ты — опытный, но дружелюбный спо�
 7. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать слова "Пользователь:", "Ассистент:".
 """
 
-# Новый промпт судьи (просим ставить баллы от 0 до 10, чтобы потом посчитать самим)
 JUDGE_PROMPT = f"""Ты — независимый арбитр. Ты НЕ участвовал в споре. Твоя задача — беспристрастно оценить стенограмму дискуссии на тему: {{topic}}
 
 Правила:
@@ -86,32 +83,40 @@ class VerdictRequest(BaseModel):
 class VerdictResponse(BaseModel):
     verdict: str
 
+
 async def call_llm(messages: list, system_prompt: str = None) -> str:
     url = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
     headers = {
         "Authorization": f"Api-Key {API_KEY}",
         "Content-Type": "application/json",
     }
+    
     if system_prompt:
         messages = [{"role": "system", "text": system_prompt}] + messages
     
-    # ВАЖНО: Меняем модель на Pro (yandexgpt), чтобы она лучше думала
     body = {
-      "modelUri": f"gpt://{FOLDER_ID}/yandexgpt/rc",
+        # Используем ветку rc для Pro-модели (если она не работает, верни /latest)
+        "modelUri": f"gpt://{FOLDER_ID}/yandexgpt/rc", 
         "completionOptions": {
             "stream": False,
-            "temperature": 0.5, # Снижаем температуру для большей строгости
+            "temperature": 0.5,
             "maxTokens": "1500",
         },
         "messages": messages,
     }
+    
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(url, headers=headers, json=body)
-       if resp.status_code != 200:
-    print(f"YandexGPT Error: {resp.text}")
-    raise HTTPException(status_code=500, detail=f"Yandex Error: {resp.text}")
+        
+        # Если Яндекс вернул ошибку - выбрасываем её наружу с текстом
+        if resp.status_code != 200:
+            error_text = resp.text
+            print(f"YandexGPT Error: {error_text}")
+            raise HTTPException(status_code=500, detail=f"Yandex Error: {error_text}")
+            
         data = resp.json()
         return data["result"]["alternatives"][0]["message"]["text"]
+
 
 def sanitize_reply(reply: str) -> str:
     for marker in ["Пользователь:", "Ассистент:", "User:", "Assistant:"]:
@@ -120,10 +125,12 @@ def sanitize_reply(reply: str) -> str:
             break
     return reply
 
+
 @app.get("/")
 async def root():
     base_dir = Path(__file__).resolve().parent
     return FileResponse(base_dir / "index.html")
+
 
 @app.post("/api/spar", response_model=SparResponse)
 async def spar(req: SparRequest):
@@ -139,6 +146,7 @@ async def spar(req: SparRequest):
         print(f"ОШИБКА В SPAR: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest):
     transcript = "\n".join(
@@ -153,26 +161,23 @@ async def verdict(req: VerdictRequest):
     
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
 
-    # Ищем оценки, которые поставил ИИ
     user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
     ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
 
     user_score = int(user_score_match.group(1)) if user_score_match else 5
     ai_score = int(ai_score_match.group(1)) if ai_score_match else 5
 
-    # Переводим 10-балльную шкалу в 10000-балльную для фронтенда
-    # Формула: (Твои баллы / (Твои + Баллы ИИ)) * 10000
     total_score = user_score + ai_score
     if total_score == 0:
         final_score = 5000
     else:
         final_score = round((user_score / total_score) * 10000)
 
-    # Убираем старые баллы из текста (если нейросеть их написала) и добавляем наши
     result = re.sub(r"Баллы:\s*\d+", "", result).strip()
     result += f"\n\nБаллы: {final_score}"
 
     return VerdictResponse(verdict=result)
+
 
 if __name__ == "__main__":
     import uvicorn
