@@ -78,8 +78,15 @@
             font-size: 16px;
         }
         
-        #btn-leaderboard {
-            margin: 0 auto 30px auto; 
+        .top-actions {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
             padding: 12px 24px; 
             background: rgba(255,255,255,0.05); 
             border: 1px solid var(--glass-border); 
@@ -89,16 +96,32 @@
             font-size: 15px; 
             font-weight: 600; 
             transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
-        #btn-leaderboard:hover {
+        .action-btn:hover {
             background: rgba(255, 42, 95, 0.1);
             border-color: var(--primary);
+        }
+        .action-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .action-btn.loading {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
         }
 
         .themes-grid {
             display: grid;
             grid-template-columns: 1fr;
             gap: 16px;
+            min-height: 400px; /* Чтобы не прыгало при загрузке */
         }
         .theme-card {
             background: rgba(255,255,255,0.03);
@@ -293,7 +316,6 @@
         .chat-input-area button:hover { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(255, 42, 95, 0.4); }
         .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
 
-        /* Панель действий после игры */
         #verdict-actions {
             display: none; 
             padding: 15px 28px; 
@@ -406,6 +428,8 @@
             .message { max-width: 90%; }
             #verdict-actions { flex-direction: column; padding: 15px; }
             #verdict-actions button { width: 100%; }
+            .top-actions { flex-direction: column; }
+            .action-btn { width: 100%; justify-content: center; }
         }
     </style>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -423,7 +447,12 @@
         <div id="screen-themes" style="display: none;">
             <h1 class="title">Выбери тему</h1>
             <p class="subtitle">ИИ займёт противоположную позицию. Докажи, что ты прав.</p>
-            <button id="btn-leaderboard">🏆 Таблица лидеров</button>
+            
+            <div class="top-actions">
+                <button id="btn-refresh-themes" class="action-btn">🔄 Обновить темы</button>
+                <button id="btn-leaderboard" class="action-btn">🏆 Таблица лидеров</button>
+            </div>
+
             <div class="themes-grid" id="themes-list"></div>
         </div>
 
@@ -439,14 +468,12 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                 </button>
             </div>
-            <!-- Панель после игры -->
             <div id="verdict-actions">
                 <button id="btn-show-verdict">🏆 Показать вердикт</button>
                 <button class="btn-new-game" onclick="location.reload()">Новый спор</button>
             </div>
         </div>
 
-        <!-- Модалка Вердикта -->
         <div id="modal-verdict">
             <div class="verdict-card">
                 <button onclick="document.getElementById('modal-verdict').style.display='none'" style="position: absolute; top: 15px; right: 15px; background: transparent; border: none; color: var(--text-muted); font-size: 28px; cursor: pointer; transition: color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='var(--text-muted)'">×</button>
@@ -464,7 +491,6 @@
             </div>
         </div>
 
-        <!-- Модалка Лидеров -->
         <div id="modal-leaderboard">
             <div class="verdict-card" style="padding: 30px;">
                 <h2 style="margin-bottom: 20px; font-size: 24px;">🏆 Зал Славы</h2>
@@ -535,6 +561,7 @@
         
         const modalVerdict = document.getElementById('modal-verdict');
         const modalLeaderboard = document.getElementById('modal-leaderboard');
+        const btnRefreshThemes = document.getElementById('btn-refresh-themes');
 
         let history = [];
         let round = 0;
@@ -542,12 +569,20 @@
         let finished = false;
         let currentTopic = "";
 
-        const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉"];
+        const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉", "🍕", "🎮", "📚", "🎨", "🏃", "🌱", "💻", "🎬", "🧩", "🗣️"];
 
         async function loadThemes() {
+            // Блокируем кнопку и показываем загрузку
+            btnRefreshThemes.disabled = true;
+            btnRefreshThemes.classList.add('loading');
+            btnRefreshThemes.textContent = '⏳ Загрузка...';
+            
+            themesList.innerHTML = '<div style="text-align:center; padding: 20px; color: var(--text-muted);">Генерация новых тем...</div>';
+            
             try {
                 const res = await fetch('/api/themes');
                 const data = await res.json();
+                
                 screenLoading.style.display = 'none';
                 screenThemes.style.display = 'flex';
                 
@@ -563,9 +598,17 @@
                     themesList.appendChild(card);
                 });
             } catch (e) {
-                screenLoading.innerHTML = '<p style="color: var(--primary);">Ошибка загрузки. Обновите страницу.</p>';
+                themesList.innerHTML = '<p style="color: var(--primary); text-align:center;">Ошибка загрузки. Попробуйте еще раз.</p>';
+            } finally {
+                // Разблокируем кнопку
+                btnRefreshThemes.disabled = false;
+                btnRefreshThemes.classList.remove('loading');
+                btnRefreshThemes.textContent = '🔄 Обновить темы';
             }
         }
+
+        // Обработчик кнопки "Обновить темы"
+        btnRefreshThemes.addEventListener('click', loadThemes);
 
         function startSpar(topic) {
             currentTopic = topic;
@@ -700,18 +743,14 @@
             
             modalVerdict.style.display = 'flex';
             
-            // Показываем панель с кнопками внизу чата
             document.getElementById('verdict-actions').style.display = 'flex';
-            // Скрываем поле ввода, так как игра окончена
             document.querySelector('.chat-input-area').style.display = 'none';
         }
 
-        // Обработчик кнопки "Показать вердикт"
         document.getElementById('btn-show-verdict').addEventListener('click', () => {
             modalVerdict.style.display = 'flex';
         });
 
-        // Логика для таблицы лидеров
         document.getElementById('btn-leaderboard').addEventListener('click', async () => {
             const list = document.getElementById('leaderboard-list');
             list.innerHTML = '<div style="text-align:center; color: var(--text-muted);">Загрузка...</div>';
@@ -740,27 +779,3 @@
                     let medal = '';
                     if (item.rank === 1) { medal = '🥇'; row.style.background = 'rgba(255, 215, 0, 0.1)'; row.style.borderColor = 'rgba(255, 215, 0, 0.3)'; }
                     else if (item.rank === 2) { medal = '🥈'; row.style.background = 'rgba(192, 192, 192, 0.1)'; row.style.borderColor = 'rgba(192, 192, 192, 0.3)'; }
-                    else if (item.rank === 3) { medal = '🥉'; row.style.background = 'rgba(205, 127, 50, 0.1)'; row.style.borderColor = 'rgba(205, 127, 50, 0.3)'; }
-                    else { medal = `<span style="color: var(--text-muted); font-weight: bold; width: 24px; display: inline-block; text-align: center;">#${item.rank}</span>`; }
-
-                    row.innerHTML = `
-                        <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
-                            <span style="font-size: 18px; flex-shrink: 0;">${medal}</span>
-                            <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: #e2e8f0; max-width: 200px;" title="${item.topic}">${item.topic}</div>
-                        </div>
-                        <div style="font-weight: 700; color: var(--primary); font-size: 15px; flex-shrink: 0;">${item.score}</div>
-                    `;
-                    list.appendChild(row);
-                });
-            } catch (e) {
-                list.innerHTML = '<div style="text-align:center; color: var(--primary);">Ошибка загрузки</div>';
-            }
-        });
-
-        sendBtn.addEventListener('click', sendMessage);
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
-        
-        loadThemes();
-    </script>
-</body>
-</html>
