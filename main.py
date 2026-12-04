@@ -95,8 +95,8 @@ async def call_llm(messages: list, system_prompt: str = None) -> str:
         messages = [{"role": "system", "text": system_prompt}] + messages
     
     body = {
-        # Используем ветку rc для Pro-модели (если она не работает, верни /latest)
-        "modelUri": f"gpt://{FOLDER_ID}/yandexgpt/rc", 
+        # Используем явный URI для 5.1 Pro
+        "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
         "completionOptions": {
             "stream": False,
             "temperature": 0.5,
@@ -105,13 +105,16 @@ async def call_llm(messages: list, system_prompt: str = None) -> str:
         "messages": messages,
     }
     
+    print(f"\n[DEBUG] Отправляем в Yandex: modelUri={body['modelUri']}, сообщений={len(messages)}")
+    
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(url, headers=headers, json=body)
         
-        # Если Яндекс вернул ошибку - выбрасываем её наружу с текстом
+        print(f"[DEBUG] Статус ответа Yandex: {resp.status_code}")
+        
         if resp.status_code != 200:
             error_text = resp.text
-            print(f"YandexGPT Error: {error_text}")
+            print(f"[DEBUG] YandexGPT Error: {error_text}")
             raise HTTPException(status_code=500, detail=f"Yandex Error: {error_text}")
             
         data = resp.json()
@@ -135,6 +138,7 @@ async def root():
 @app.post("/api/spar", response_model=SparResponse)
 async def spar(req: SparRequest):
     try:
+        print(f"\n[DEBUG] Получен запрос. Тема: {req.topic}, История: {len(req.history)} сообщений")
         messages = [{"role": m.role, "text": m.text} for m in req.history]
         messages.append({"role": "user", "text": req.user_message})
 
@@ -143,7 +147,7 @@ async def spar(req: SparRequest):
 
         return SparResponse(reply=reply, round=len(req.history) // 2 + 1)
     except Exception as e:
-        print(f"ОШИБКА В SPAR: {e}")
+        print(f"[DEBUG] ОШИБКА В SPAR: {repr(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
