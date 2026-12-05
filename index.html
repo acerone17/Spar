@@ -147,20 +147,34 @@
             transform: translateY(-3px) scale(1.01);
             box-shadow: 0 15px 30px -10px rgba(255, 42, 95, 0.2);
         }
-        .theme-icon {
-            font-size: 28px;
-            background: linear-gradient(135deg, rgba(255,255,255,0.1), rgba(255,255,255,0.02));
-            width: 60px; height: 60px;
-            display: flex; justify-content: center; align-items: center;
-            border-radius: 16px;
-            flex-shrink: 0;
-            border: 1px solid var(--glass-border);
+        
+        /* Стили для 18+ карточки */
+        .theme-card.is-18plus {
+            position: relative;
+            overflow: hidden;
         }
-        .theme-text {
-            font-size: 17px;
-            font-weight: 500;
-            line-height: 1.4;
-            color: #e2e8f0;
+        .theme-card.is-18plus .theme-text {
+            filter: blur(5px);
+            user-select: none;
+            pointer-events: none;
+        }
+        .theme-card.is-18plus .theme-icon {
+            filter: blur(2px);
+        }
+        .theme-card.is-18plus::before {
+            content: '🔞 Нажми, чтобы открыть';
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+            z-index: 2;
+            backdrop-filter: blur(4px);
+            border: 1px solid var(--primary);
         }
 
         #screen-chat {
@@ -340,7 +354,7 @@
         }
         .btn-new-game:hover { background: rgba(255,255,255,0.2); }
 
-        #modal-verdict, #modal-leaderboard {
+        #modal-verdict, #modal-leaderboard, #modal-18plus {
             display: none;
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -495,6 +509,21 @@
             </div>
         </div>
 
+        <!-- Модалка 18+ -->
+        <div id="modal-18plus">
+            <div class="verdict-card" style="padding: 30px; max-width: 400px;">
+                <div style="font-size: 40px; margin-bottom: 15px;">🔞</div>
+                <h2 style="margin-bottom: 15px; font-size: 22px;">Тема 18+</h2>
+                <p style="color: var(--text-muted); margin-bottom: 25px; font-size: 15px; line-height: 1.5;">
+                    Эта тема содержит взрослые материалы. Пожалуйста, подтвердите, что вам исполнилось 18 лет.
+                </p>
+                <div style="display: flex; gap: 10px; flex-direction: column;">
+                    <button id="btn-confirm-18" class="btn-modal">Мне есть 18 лет</button>
+                    <button onclick="document.getElementById('modal-18plus').style.display='none'" style="padding: 15px; background: transparent; border: 1px solid var(--glass-border); color: var(--text-muted); border-radius: 16px; cursor: pointer; font-weight: 600;">Отмена</button>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <script>
@@ -555,6 +584,7 @@
         
         const modalVerdict = document.getElementById('modal-verdict');
         const modalLeaderboard = document.getElementById('modal-leaderboard');
+        const modal18Plus = document.getElementById('modal-18plus');
         const btnRefreshThemes = document.getElementById('btn-refresh-themes');
 
         let history = [];
@@ -567,7 +597,6 @@
         const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉", "🍕", "🎮", "📚", "🎨", "🏃", "🌱", "💻", "🎬", "🧩", "🗣️"];
 
         async function loadThemes() {
-            // Блокируем кнопку и запускаем таймер
             btnRefreshThemes.disabled = true;
             btnRefreshThemes.textContent = '⏳ 10 сек...';
             
@@ -595,13 +624,28 @@
                 
                 themesList.innerHTML = '';
                 data.themes.forEach((theme, index) => {
+                    // Последняя тема (индекс 5) делаем 18+
+                    const is18 = (index === 5);
+                    
                     const card = document.createElement('div');
-                    card.className = 'theme-card';
+                    card.className = `theme-card ${is18 ? 'is-18plus' : ''}`;
                     card.innerHTML = `
-                        <div class="theme-icon">${icons[index % icons.length]}</div>
+                        <div class="theme-icon">${is18 ? '🔞' : icons[index % icons.length]}</div>
                         <div class="theme-text">${theme}</div>
                     `;
-                    card.onclick = () => startSpar(theme);
+                    
+                    card.onclick = () => {
+                        if (is18) {
+                            // Показываем модалку подтверждения
+                            modal18Plus.style.display = 'flex';
+                            document.getElementById('btn-confirm-18').onclick = () => {
+                                modal18Plus.style.display = 'none';
+                                startSpar(theme);
+                            };
+                        } else {
+                            startSpar(theme);
+                        }
+                    };
                     themesList.appendChild(card);
                 });
             } catch (e) {
