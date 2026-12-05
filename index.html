@@ -99,22 +99,17 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            min-width: 180px;
+            justify-content: center;
         }
-        .action-btn:hover {
+        .action-btn:hover:not(:disabled) {
             background: rgba(255, 42, 95, 0.1);
             border-color: var(--primary);
         }
         .action-btn:disabled {
-            opacity: 0.5;
+            opacity: 0.6;
             cursor: not-allowed;
-        }
-        .action-btn.loading {
-            animation: pulse 1.5s infinite;
-        }
-        @keyframes pulse {
-            0% { opacity: 1; }
-            50% { opacity: 0.5; }
-            100% { opacity: 1; }
+            background: rgba(255,255,255,0.02);
         }
 
         .themes-grid {
@@ -567,14 +562,28 @@
         const MAX_ROUNDS = 5;
         let finished = false;
         let currentTopic = "";
+        let cooldownTimer = null;
 
         const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉", "🍕", "🎮", "📚", "🎨", "🏃", "🌱", "💻", "🎬", "🧩", "🗣️"];
 
         async function loadThemes() {
+            // Блокируем кнопку и запускаем таймер
             btnRefreshThemes.disabled = true;
-            btnRefreshThemes.classList.add('loading');
-            btnRefreshThemes.textContent = '⏳ Загрузка...';
+            btnRefreshThemes.textContent = '⏳ 10 сек...';
             
+            let timeLeft = 10;
+            clearInterval(cooldownTimer);
+            cooldownTimer = setInterval(() => {
+                timeLeft--;
+                if (timeLeft > 0) {
+                    btnRefreshThemes.textContent = `⏳ ${timeLeft} сек...`;
+                } else {
+                    clearInterval(cooldownTimer);
+                    btnRefreshThemes.disabled = false;
+                    btnRefreshThemes.textContent = '🔄 Обновить темы';
+                }
+            }, 1000);
+
             themesList.innerHTML = '<div style="text-align:center; padding: 20px; color: var(--text-muted);">Генерация новых тем...</div>';
             
             try {
@@ -597,10 +606,6 @@
                 });
             } catch (e) {
                 themesList.innerHTML = '<p style="color: var(--primary); text-align:center;">Ошибка загрузки. Попробуйте еще раз.</p>';
-            } finally {
-                btnRefreshThemes.disabled = false;
-                btnRefreshThemes.classList.remove('loading');
-                btnRefreshThemes.textContent = '🔄 Обновить темы';
             }
         }
 
