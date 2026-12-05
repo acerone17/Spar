@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -45,7 +45,6 @@ FORBIDDEN_KEYWORDS = [
     "аборт", "лгбт", "гендер", "феминизм", "сексизм"
 ]
 
-# Промпты
 SYSTEM_PROMPT = """Ты — опытный, но немного агрессивный спорщик. Ведёшь дискуссию на тему: {topic}
 
 Внимание: пользователь не указал свою позицию заранее. Твоя задача — прочитать его ПЕРВОЕ сообщение, определить, какую сторону он занял, и встать на ПРОТИВОПОЛОЖНУЮ позицию.
@@ -90,6 +89,26 @@ EVALUATE_PROMPT = """Ты — эксперт по риторике. Оцени �
 Верни ТОЛЬКО число от 1 до 100 и краткую причину (до 5 слов) через двоеточие. Пример: "85: Сильный исторический пример".
 """
 
+# Огромный запасной список
+FALLBACK_THEMES = [
+    "Смысл жизни: найти или создать самому?", "Свобода воли: иллюзия или реальность?",
+    "Стоит ли знать дату своей смерти?", "Можно ли оправдать ложь во спасение?",
+    "Любовь — это химия или магия?", "Быть добрым: сила или слабость?",
+    "Если бы хомяки правили миром?", "Можно ли считать пиццу бутербродом?",
+    "Смог бы ИИ заменить Деда Мороза?", "Кто лучше: робот-пылесос или кот?",
+    "Заменит ли ИИ программистов?", "Криптовалюта: будущее или пузырь?",
+    "Социальные сети: общение или зависимость?", "Смогут ли роботы заменить учителей?",
+    "Удалённая работа: свобода или ловушка?", "Кто должен платить на первом свидании?",
+    "Брак: пережиток прошлого или необходимость?", "Стоит ли тратить деньги на путешествия?",
+    "Сон: роскошь или необходимость?", "Можно ли изменить характер человека?",
+    "Что важнее: IQ или EQ?", "Зависит ли успех от удачи или от труда?",
+    "Кто круче: Marvel или DC?", "Что важнее в кино: сюжет или спецэффекты?",
+    "Спорт: здоровье или способ заработать?", "Киберспорт: это спорт или развлечение?",
+    "Вегетарианство: польза или мода?", "Фастфуд: убивает или спасает?",
+    "Стоит ли жить вместе до свадьбы?", "Можно ли иметь друзей противоположного пола после брака?",
+    "Что важнее в отношениях: страсть или стабильность?", "Идеальное свидание: экстрим или ужин при свечах?",
+    "Стоит ли рассказывать партнеру о прошлом?", "Романтические комедии: вредный или полезный жанр?"
+]
 
 class Message(BaseModel):
     role: str
@@ -97,14 +116,13 @@ class Message(BaseModel):
 
 class SparRequest(BaseModel):
     topic: str
-    user_stance: str = ""
     user_message: str
     history: List[Message] = []
 
 class SparResponse(BaseModel):
     reply: str
     round: int
-    argument_score: int  # Оценка аргумента пользователя
+    argument_score: int
     argument_reason: str
 
 class VerdictRequest(BaseModel):
@@ -130,7 +148,7 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
         messages = [{"role": "system", "text": system_prompt}] + messages
     body = {
         "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
-        "completionOptions": {"stream": False, "temperature": 0.7, "maxTokens": str(max_tokens)},
+        "completionOptions": {"stream": False, "temperature": 0.8, "maxTokens": str(max_tokens)},
         "messages": messages,
     }
     async with httpx.AsyncClient(timeout=25) as client:
@@ -172,55 +190,61 @@ async def get_leaderboard(db: Session = Depends(get_db)):
 
 
 @app.get("/api/themes")
-async def get_themes():
+async def get_themes(request: Request, response: Response):
+    # Отключаем кэширование
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+
     themes = []
+    
+    # Перемешиваем запасной список в самом начале, чтобы даже при сбое ИИ темы были разные
+    random.shuffle(FALLBACK_THEMES)
+
     try:
         task = asyncio.create_task(call_llm([{"role": "user", "text": "Придумай 6 тем."}], system_prompt=THEMES_PROMPT, max_tokens=350))
-        response = await asyncio.wait_for(task, timeout=12.0)
-        for line in response.strip().split('\n'):
+        response_ai = await asyncio.wait_for(task, timeout=12.0)
+        
+        for line in response_ai.strip().split('\n'):
             if ":" in line:
                 theme_text = re.sub(r'^[\d\.\-\*\s"«»]+', '', line.split(":", 1)[1]).strip()
                 theme_text = re.sub(r'["»]+$', '', theme_text).strip()
                 if theme_text and 10 < len(theme_text) < 150 and is_topic_safe(theme_text):
                     themes.append(theme_text)
     except Exception as e:
-        logger.error(f"ИИ упал: {e}")
+        logger.error(f"ИИ упал: {e}. Берем из списка.")
     
-    # Запасные, если ИИ не справился
-    fallback = [
-        "Заменит ли ИИ программистов?", "Смысл жизни: найти или создать?", 
-        "Существует ли любовь с первого взгляда?", "Будут ли люди жить до 150 лет?",
-        "Кто лучше: робот-пылесос или кот?", "Стоит ли жить вместе до свадьбы?"
-    ]
-    while len(themes) < 6:
-        themes.append(random.choice(fallback))
-        
+    # Добиваем из запасного списка (он уже перемешан)
+    for t in FALLBACK_THEMES:
+        if len(themes) >= 6:
+            break
+        if t not in themes and is_topic_safe(t):
+            themes.append(t)
+    
+    # Перемешиваем итоговый список
+    random.shuffle(themes)
+    
     return {"themes": themes[:6]}
 
 
 @app.post("/api/spar", response_model=SparResponse)
 async def spar(req: SparRequest):
     try:
-        # 1. Оцениваем аргумент пользователя
         eval_task = asyncio.create_task(call_llm(
             [{"role": "user", "text": "Оцени аргумент."}], 
             system_prompt=EVALUATE_PROMPT.format(topic=req.topic, argument=req.user_message),
             max_tokens=50
         ))
         
-        # 2. Генерируем ответ ИИ
         stance_instruction = "Определи позицию пользователя и займи ПРОТИВОПОЛОЖНУЮ."
         prompt = SYSTEM_PROMPT.format(topic=req.topic) + f"\n{stance_instruction}"
         messages = [{"role": m.role, "text": m.text} for m in req.history]
         messages.append({"role": "user", "text": req.user_message})
-        
         reply_task = asyncio.create_task(call_llm(messages, system_prompt=prompt))
         
-        # Ждем оба результата
         eval_result = await eval_task
         reply = await reply_task
         
-        # Парсим оценку
         score = 50
         reason = "Средний аргумент"
         match = re.search(r'(\d+):\s*(.*)', eval_result)
@@ -229,12 +253,7 @@ async def spar(req: SparRequest):
             reason = match.group(2).strip()
 
         reply = sanitize_reply(reply)
-        return SparResponse(
-            reply=reply, 
-            round=len(req.history) // 2 + 1,
-            argument_score=score,
-            argument_reason=reason
-        )
+        return SparResponse(reply=reply, round=len(req.history) // 2 + 1, argument_score=score, argument_reason=reason)
     except Exception as e:
         logger.error(f"ОШИБКА В SPAR: {repr(e)}")
         raise HTTPException(status_code=500, detail=str(e))
