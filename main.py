@@ -13,6 +13,7 @@ import io
 import logging
 import random
 import asyncio
+import json
 
 from database import SessionLocal, DebateResult
 
@@ -60,32 +61,37 @@ SYSTEM_PROMPT = """Ты — опытный, но немного агрессив
 7. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать слова "Пользователь:", "Ассистент:".
 """
 
+# Судья теперь "слепой" и оценивает стороны А и Б
 JUDGE_PROMPT = """Ты — независимый арбитр. Ты НЕ участвовал в споре. Твоя задача — беспристрастно оценить стенограмму дискуссии на тему: {topic}
 
+Ниже приведена стенограмма спора между Стороной А и Стороной Б. Ты не знаешь, кто из них человек, а кто ИИ. Оценивай ТОЛЬКО силу аргументов, логику и факты.
+
 Правила:
-1. Оценивай АРГУМЕНТЫ, а не роли. Если аргументы пользователя сильнее — признай его победу.
-2. Критерии: Логика, Конкретика, Убедительность, Юмор.
-3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ.
-4. В конце поставь ОЦЕНКИ от 0 до 10 для каждой стороны.
-Формат: Логика: [кто] - [почему]... Оценка Пользователь: [число], Оценка ИИ: [число]
+1. Если аргументы Стороны А сильнее — признай победу Стороны А. Если Стороны Б — победу Стороны Б.
+2. Критерии: Логика, Конкретика (факты/примеры), Убедительность.
+3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ (со ссылкой на текст).
+4. В конце поставь ОЦЕНКИ от 0 до 10 для Стороны А и Стороны Б.
+
+Формат ответа:
+Логика: [Сторона А или Б] — [почему]
+Конкретика: [Сторона А или Б] — [почему]
+Убедительность: [Сторона А или Б] — [почему]
+Оценка Сторона А: [число от 0 до 10]
+Оценка Сторона Б: [число от 0 до 10]
 """
 
 THEMES_PROMPT = """Ты — креативный генератор тем для споров. Придумай ровно 6 тем для дискуссии, строго по одной для каждой из следующих категорий:
-1. Технологии (про ИИ, гаджеты, интернет)
-2. Философия (про смысл жизни, мораль, сознание)
-3. Отношения (про любовь, дружбу, брак)
-4. Будущее (про колонизацию, роботов, долголетие)
-5. Смешные (нелепые, смешные ситуации)
-6. 18+ (Взрослые темы про секс, эротику, границы в отношениях, интимные предпочтения. НЕ порнография, но откровенно и для взрослых).
+1. Технологии
+2. Философия
+3. Отношения
+4. Будущее
+5. Смешные
+6. 18+ (Взрослые темы про секс, эротику, границы в отношениях. НЕ порнография, но откровенно).
 
 Верни ответ СТРОГО в формате JSON-массива объектов:
 [
   {"category": "Технологии", "text": "Текст темы"},
-  {"category": "Философия", "text": "Текст темы"},
-  {"category": "Отношения", "text": "Текст темы"},
-  {"category": "Будущее", "text": "Текст темы"},
-  {"category": "Смешные", "text": "Текст темы"},
-  {"category": "18+", "text": "Текст темы"}
+  ...
 ]
 Никакого другого текста, только JSON.
 """
@@ -98,7 +104,6 @@ EVALUATE_PROMPT = """Ты — эксперт по риторике. Оцени �
 Верни ТОЛЬКО число от 1 до 100 и краткую причину (до 5 слов) через двоеточие. Пример: "85: Сильный исторический пример".
 """
 
-# Запасные темы с жесткой привязкой к категориям
 FALLBACK_THEMES = [
     {"category": "Технологии", "text": "Заменит ли ИИ программистов?"},
     {"category": "Философия", "text": "Смысл жизни: найти или создать?"},
@@ -106,21 +111,8 @@ FALLBACK_THEMES = [
     {"category": "Будущее", "text": "Будут ли люди жить до 150 лет?"},
     {"category": "Смешные", "text": "Кто лучше: робот-пылесос или кот?"},
     {"category": "18+", "text": "Стоит ли жить вместе до свадьбы?"},
-    {"category": "Технологии", "text": "Опасен ли TikTok для психики?"},
-    {"category": "Философия", "text": "Свобода воли: иллюзия или реальность?"},
-    {"category": "Отношения", "text": "Можно ли остаться друзьями после расставания?"},
-    {"category": "Будущее", "text": "Колонизация Марса: нужно ли это?"},
-    {"category": "Смешные", "text": "Можно ли считать пиццу бутербродом?"},
-    {"category": "18+", "text": "Кто должен платить на первом свидании?"},
-    {"category": "Технологии", "text": "Нужны ли права роботам?"},
-    {"category": "Философия", "text": "Может ли добро существовать без зла?"},
-    {"category": "Отношения", "text": "Ревность: любовь или собственничество?"},
-    {"category": "Будущее", "text": "Перейдем ли мы на цифровые деньги?"},
-    {"category": "Смешные", "text": "Есть ли жизнь после сериала?"},
-    {"category": "18+", "text": "Что важнее в отношениях: страсть или стабильность?"}
 ]
 
-# Глобальная переменная для хранения последних тем (чтобы не повторяться)
 last_themes_texts = []
 
 class Message(BaseModel):
@@ -131,6 +123,7 @@ class SparRequest(BaseModel):
     topic: str
     user_message: str
     history: List[Message] = []
+    user_scores: List[int] = [] # Оценки пользователя за прошлые раунды
 
 class SparResponse(BaseModel):
     reply: str
@@ -141,6 +134,7 @@ class SparResponse(BaseModel):
 class VerdictRequest(BaseModel):
     topic: str
     history: List[Message]
+    user_scores: List[int] = [] # Все оценки пользователя
 
 class VerdictResponse(BaseModel):
     verdict: str
@@ -161,7 +155,7 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
         messages = [{"role": "system", "text": system_prompt}] + messages
     body = {
         "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
-        "completionOptions": {"stream": False, "temperature": 0.95, "maxTokens": str(max_tokens)},
+        "completionOptions": {"stream": False, "temperature": 0.8, "maxTokens": str(max_tokens)},
         "messages": messages,
     }
     async with httpx.AsyncClient(timeout=30) as client:
@@ -206,23 +200,12 @@ async def get_leaderboard(db: Session = Depends(get_db)):
 async def get_themes(request: Request, response: Response):
     global last_themes_texts
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-
     themes = []
     
     try:
-        # Просим ИИ сгенерировать JSON
-        task = asyncio.create_task(call_llm(
-            [{"role": "user", "text": "Сгенерируй темы в формате JSON."}], 
-            system_prompt=THEMES_PROMPT, 
-            max_tokens=500
-        ))
-        response_ai = await asyncio.wait_for(task, timeout=20.0) # Увеличили таймаут
-        
-        # Чистим от возможных markdown-тегов
+        task = asyncio.create_task(call_llm([{"role": "user", "text": "Сгенерируй JSON."}], system_prompt=THEMES_PROMPT, max_tokens=500))
+        response_ai = await asyncio.wait_for(task, timeout=20.0)
         response_ai = re.sub(r'```json|```', '', response_ai).strip()
-        
-        # Парсим JSON
-        import json
         try:
             parsed = json.loads(response_ai)
             for item in parsed:
@@ -230,34 +213,23 @@ async def get_themes(request: Request, response: Response):
                     if is_topic_safe(item["text"]):
                         themes.append(item)
         except json.JSONDecodeError:
-            logger.error(f"Не удалось распарсить JSON: {response_ai}")
-            
+            logger.error(f"JSON парсинг упал: {response_ai}")
     except Exception as e:
-        logger.error(f"ИИ упал: {e}. Берем из списка.")
+        logger.error(f"ИИ упал: {e}")
     
-    # Если ИИ не справился, берем из запасного списка
     if len(themes) < 6:
-        logger.info("Используем запасной список.")
-        # Фильтруем те, что уже были
         available = [t for t in FALLBACK_THEMES if t["text"] not in last_themes_texts]
         random.shuffle(available)
-        
         for cat in ["Технологии", "Философия", "Отношения", "Будущее", "Смешные", "18+"]:
             for t in available:
                 if t["category"] == cat and t not in themes:
                     themes.append(t)
                     break
 
-    # Принудительно ставим 18+ на последнее место и добавляем флаг
     for t in themes:
         t["is_18plus"] = (t.get("category") == "18+")
-    
-    # Сортируем: 18+ в конец
     themes.sort(key=lambda x: x["is_18plus"])
-    
-    # Запоминаем сгенерированные темы
     last_themes_texts = [t["text"] for t in themes]
-    
     return {"themes": themes}
 
 
@@ -295,17 +267,53 @@ async def spar(req: SparRequest):
 
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
-    transcript = "\n".join(f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}" for m in req.history)
+    # Создаем анонимную стенограмму
+    # Случайно решаем, кто будет Стороной А, а кто Б
+    sides = ["user", "assistant"]
+    random.shuffle(sides)
+    mapping = {sides[0]: "Сторона А", sides[1]: "Сторона Б"}
+    
+    transcript = "\n".join(
+        f"{mapping[m.role]}: {m.text}"
+        for m in req.history
+    )
+    
     judge_messages = [{"role": "user", "text": f"Вот стенограмма спора:\n\n{transcript}\n\nВынеси вердикт."}]
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
 
-    user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
-    ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
-    user_score = int(user_score_match.group(1)) if user_score_match else 5
-    ai_score = int(ai_score_match.group(1)) if ai_score_match else 5
+    # Парсим оценки А и Б
+    score_a_match = re.search(r"Оценка Сторона А:\s*(\d+)", result)
+    score_b_match = re.search(r"Оценка Сторона Б:\s*(\d+)", result)
+    score_a = int(score_a_match.group(1)) if score_a_match else 5
+    score_b = int(score_b_match.group(1)) if score_b_match else 5
 
-    total_score = user_score + ai_score
-    final_score = round((user_score / total_score) * 10000) if total_score > 0 else 5000
+    # Определяем, кто есть кто
+    user_score_raw = score_a if mapping["user"] == "Сторона А" else score_b
+    ai_score_raw = score_b if mapping["user"] == "Сторона А" else score_a
+
+    # --- МАТЕМАТИЧЕСКАЯ КОРРЕКТИРОВКА НА ОСНОВЕ ИНДИКАТОРОВ ---
+    # Если средний балл пользователя за аргументы был высоким (больше 60), 
+    # мы даем ему бонус, чтобы нивелировать предвзятость ИИ.
+    if req.user_scores:
+        avg_user_score = sum(req.user_scores) / len(req.user_scores)
+        if avg_user_score > 60:
+            user_score_raw += 2  # Даем +2 балла к финальной оценке
+        elif avg_user_score < 40:
+            user_score_raw -= 1  # Штрафуем, если писал ерунду
+
+    # Считаем финальный балл из 10000
+    total_raw = user_score_raw + ai_score_raw
+    if total_raw == 0:
+        final_score = 5000
+    else:
+        final_score = round((user_score_raw / total_raw) * 10000)
+    
+    # Заменяем имена Сторон обратно на ПОЛЬЗОВАТЕЛЬ и ИИ для вывода
+    result = result.replace("Сторона А", mapping.get("assistant" if mapping["user"] == "Сторона Б" else "user", "ПОЛЬЗОВАТЕЛЬ"))
+    # Проще сделать так:
+    for role, label in mapping.items():
+        human_label = "ПОЛЬЗОВАТЕЛЬ" if role == "user" else "ИИ"
+        result = result.replace(label, human_label)
 
     result = re.sub(r"Баллы:\s*\d+", "", result).strip() + f"\n\nБаллы: {final_score}"
 
