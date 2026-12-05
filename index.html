@@ -230,7 +230,7 @@
 
         async function loadThemes() {
             btnRefreshThemes.disabled = true;
-            let timeLeft = 10;
+            let timeLeft = 15;
             btnRefreshThemes.textContent = `⏳ ${timeLeft} сек...`;
             clearInterval(cooldownTimer);
             cooldownTimer = setInterval(() => {
@@ -243,21 +243,20 @@
             is18Unlocked = false;
 
             try {
-                // Добавляем случайный параметр, чтобы обойти кэш
                 const res = await fetch(`/api/themes?t=${Date.now()}`);
                 const data = await res.json();
                 screenLoading.style.display = 'none';
                 screenThemes.style.display = 'flex';
                 themesList.innerHTML = '';
                 
-                data.themes.forEach((theme, index) => {
-                    const is18 = (index === 5);
+                data.themes.forEach((themeObj, index) => {
+                    const is18 = themeObj.is_18plus;
                     
                     const card = document.createElement('div');
                     card.className = `theme-card ${is18 ? 'is-18plus' : ''}`;
                     card.innerHTML = `
                         <div class="theme-icon">${is18 ? '🔞' : icons[index % icons.length]}</div>
-                        <div class="theme-text">${theme}</div>
+                        <div class="theme-text">${themeObj.text}</div>
                     `;
                     
                     card.onclick = () => {
@@ -271,7 +270,7 @@
                                 card.querySelector('.theme-icon').textContent = '🔓';
                             };
                         } else {
-                            startSpar(theme);
+                            startSpar(themeObj.text);
                         }
                     };
                     themesList.appendChild(card);
