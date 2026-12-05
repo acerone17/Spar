@@ -225,6 +225,7 @@
         let currentTopic = "";
         let cooldownTimer = null;
         let is18Unlocked = false;
+        let userScores = []; // Массив для хранения оценок аргументов
 
         const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉", "🍕", "🎮", "📚", "🎨", "🏃", "🌱", "💻", "🎬", "🧩", "🗣️"];
 
@@ -288,6 +289,7 @@
             screenThemes.style.display = 'none';
             screenChat.style.display = 'flex';
             input.focus();
+            userScores = []; // Очищаем оценки при новом споре
             addMessage('assistant', `Тема: "${topic}". Какую позицию ты займёшь?`);
         }
 
@@ -316,6 +318,7 @@
         }
 
         function showArgFeedback(score, reason) {
+            userScores.push(score); // Сохраняем оценку
             argFeedback.textContent = `${score > 50 ? '🔥' : '💧'} ${score}/100: ${reason}`;
             argFeedback.className = `arg-feedback show ${score > 50 ? 'good' : 'bad'}`;
             flashOverlay.className = `flash-overlay ${score > 50 ? 'good' : 'bad'}`;
@@ -339,7 +342,12 @@
                 const res = await fetch('/api/spar', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ topic: currentTopic, user_message: text, history: history.slice(0, -1) })
+                    body: JSON.stringify({ 
+                        topic: currentTopic, 
+                        user_message: text, 
+                        history: history.slice(0, -1),
+                        user_scores: userScores // Отправляем накопленные оценки
+                    })
                 });
                 if (!res.ok) throw new Error();
                 const data = await res.json();
@@ -365,7 +373,7 @@
                 const res = await fetch('/api/verdict', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ topic, history })
+                    body: JSON.stringify({ topic, history, user_scores: userScores })
                 });
                 const data = await res.json();
                 setLoading(false);
