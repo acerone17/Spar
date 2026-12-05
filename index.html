@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Спор с ИИ — докажи свою позицию в интеллектуальной дуэли.">
     <title>🥊 Спор с ИИ | AI Debate</title>
     <style>
         :root {
@@ -23,6 +24,7 @@
             background-color: var(--bg-color);
             color: var(--text-main);
             height: 100vh;
+            height: 100dvh;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -36,7 +38,7 @@
         .flash-overlay.bad { background: radial-gradient(circle, rgba(248, 113, 113, 0.2) 0%, transparent 70%); }
 
         .app-container {
-            width: 100%; max-width: 800px; height: 90vh;
+            width: 100%; max-width: 800px; height: 90vh; height: 90dvh;
             background: var(--glass-bg); backdrop-filter: blur(24px);
             border: 1px solid var(--glass-border); border-radius: 28px;
             box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.7), 0 0 60px rgba(255, 42, 95, 0.1);
@@ -46,7 +48,11 @@
         #screen-themes { display: flex; flex-direction: column; padding: 40px; height: 100%; overflow-y: auto; }
         .title { font-size: 36px; font-weight: 800; background: linear-gradient(135deg, #fff 0%, #ff2a5f 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 12px; text-align: center; }
         .subtitle { color: var(--text-muted); text-align: center; margin-bottom: 20px; font-size: 16px; }
-        
+
+        .name-row { display: flex; justify-content: center; margin-bottom: 20px; }
+        .name-input { width: 100%; max-width: 320px; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); padding: 12px 18px; border-radius: 12px; color: #fff; font-size: 15px; outline: none; transition: 0.3s; text-align: center; }
+        .name-input:focus { border-color: var(--primary); background: rgba(255,255,255,0.08); }
+
         .top-actions { display: flex; justify-content: center; gap: 15px; margin-bottom: 30px; flex-wrap: wrap; }
         .action-btn { padding: 12px 24px; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); color: #fff; border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; gap: 8px; min-width: 180px; justify-content: center; }
         .action-btn:hover:not(:disabled) { background: rgba(255, 42, 95, 0.1); border-color: var(--primary); }
@@ -55,7 +61,7 @@
         .themes-grid { display: grid; grid-template-columns: 1fr; gap: 16px; min-height: 400px; }
         .theme-card { background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); padding: 24px; border-radius: 20px; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 20px; position: relative; overflow: hidden; }
         .theme-card:hover { background: rgba(255, 42, 95, 0.05); border-color: var(--primary); transform: translateY(-2px); }
-        
+
         .theme-card.is-18plus .theme-text { filter: blur(5px); user-select: none; pointer-events: none; }
         .theme-card.is-18plus::before { content: '🔞 Нажми, чтобы разблокировать'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.8); padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--primary); z-index: 2; backdrop-filter: blur(4px); border: 1px solid var(--primary); white-space: nowrap; }
         .theme-card.is-unlocked .theme-text { filter: none; }
@@ -65,24 +71,24 @@
         .theme-text { font-size: 17px; font-weight: 500; line-height: 1.4; color: #e2e8f0; }
 
         #screen-chat { display: none; flex-direction: column; height: 100%; }
-        .chat-header { padding: 20px 28px; border-bottom: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3); }
-        .chat-header h2 { font-size: 16px; font-weight: 600; color: #e2e8f0; }
-        .btn-new { background: transparent; border: 1px solid var(--glass-border); color: var(--text-muted); padding: 8px 16px; border-radius: 10px; cursor: pointer; transition: 0.2s; }
+        .chat-header { padding: 20px 28px; border-bottom: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3); gap: 12px; }
+        .chat-header h2 { font-size: 16px; font-weight: 600; color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .btn-new { background: transparent; border: 1px solid var(--glass-border); color: var(--text-muted); padding: 8px 16px; border-radius: 10px; cursor: pointer; transition: 0.2s; white-space: nowrap; }
         .btn-new:hover { border-color: var(--primary); color: var(--primary); }
 
         .chat-messages { flex: 1; overflow-y: auto; padding: 28px; display: flex; flex-direction: column; gap: 24px; }
         .message { display: flex; gap: 16px; max-width: 85%; animation: slideUp 0.3s ease; }
         @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         .message.user { align-self: flex-end; flex-direction: row-reverse; }
-        
-        .avatar { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #1e293b; border: 1px solid var(--glass-border); }
+
+        .avatar { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #1e293b; border: 1px solid var(--glass-border); flex-shrink: 0; }
         .message.user .avatar { background: var(--primary); border: none; }
-        
-        .bubble { padding: 16px 22px; border-radius: 20px; font-size: 15px; line-height: 1.6; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+
+        .bubble { padding: 16px 22px; border-radius: 20px; font-size: 15px; line-height: 1.6; box-shadow: 0 4px 15px rgba(0,0,0,0.1); word-break: break-word; }
         .message.user .bubble { background: linear-gradient(135deg, var(--primary), #c0392b); color: #fff; border-bottom-right-radius: 4px; }
         .message.assistant .bubble { background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); border-bottom-left-radius: 4px; }
 
-        .arg-feedback { position: absolute; top: 10px; right: 50%; transform: translateX(50%); background: rgba(0,0,0,0.8); padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 10; border: 1px solid; }
+        .arg-feedback { position: absolute; top: 10px; right: 50%; transform: translateX(50%); background: rgba(0,0,0,0.8); padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 10; border: 1px solid; max-width: 90%; text-align: center; }
         .arg-feedback.show { opacity: 1; top: 20px; }
         .arg-feedback.good { border-color: var(--success); color: var(--success); }
         .arg-feedback.bad { border-color: var(--danger); color: var(--danger); }
@@ -97,33 +103,37 @@
         .chat-input-area input { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); padding: 16px 20px; border-radius: 16px; color: #fff; font-size: 15px; outline: none; transition: 0.3s; }
         .chat-input-area input:focus { border-color: var(--primary); background: rgba(255,255,255,0.08); }
         .chat-input-area button { background: var(--primary); color: #fff; border: none; padding: 16px 24px; border-radius: 16px; font-weight: 600; cursor: pointer; transition: 0.2s; }
-        .chat-input-area button:hover { background: var(--primary-hover); }
+        .chat-input-area button:hover:not(:disabled) { background: var(--primary-hover); }
+        .chat-input-area button:disabled { opacity: 0.6; cursor: not-allowed; }
 
         .modal { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(15px); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
         .verdict-card { background: #0f0f15; border: 1px solid var(--glass-border); border-radius: 28px; padding: 40px 30px; max-width: 500px; width: 100%; text-align: center; position: relative; box-shadow: 0 40px 80px rgba(0,0,0,0.8); }
         .btn-modal { width: 100%; padding: 18px; border-radius: 16px; border: none; font-weight: 600; font-size: 16px; cursor: pointer; background: var(--primary); color: #fff; transition: 0.2s; }
         .btn-modal:hover { background: var(--primary-hover); }
+        .btn-modal.secondary { background: rgba(255,255,255,0.1); }
 
         .score-circle { width: 140px; height: 140px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 25px auto; border: 4px solid; font-weight: 800; background: rgba(0,0,0,0.2); }
         .score-circle span:first-child { font-size: 38px; line-height: 1; }
         .score-circle span:last-child { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; margin-top: 5px; }
-        
+
         .verdict-text-box { background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); border-radius: 16px; padding: 20px; text-align: left; max-height: 200px; overflow-y: auto; margin-bottom: 25px; font-size: 14px; line-height: 1.6; color: #cbd5e1; }
 
         @media (max-width: 600px) {
-            .app-container { height: 100vh; border-radius: 0; border: none; }
+            .app-container { height: 100vh; height: 100dvh; border-radius: 0; border: none; }
             .chat-input-area { padding: 15px; }
             .top-actions { flex-direction: column; }
             .action-btn { width: 100%; }
+            #screen-themes { padding: 24px 18px; }
+            .title { font-size: 28px; }
         }
     </style>
 </head>
 <body>
-    <canvas id="canvas-bg"></canvas>
-    <div class="flash-overlay" id="flash-overlay"></div>
-    
+    <canvas id="canvas-bg" aria-hidden="true"></canvas>
+    <div class="flash-overlay" id="flash-overlay" aria-hidden="true"></div>
+
     <div class="app-container">
-        <div id="arg-feedback" class="arg-feedback"></div>
+        <div id="arg-feedback" class="arg-feedback" role="status" aria-live="polite"></div>
 
         <div id="screen-loading" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:20px;">
             <div style="width:50px; height:50px; border:3px solid rgba(255,255,255,0.1); border-top-color:var(--primary); border-radius:50%; animation:spin 1s infinite;"></div>
@@ -133,7 +143,11 @@
         <div id="screen-themes" style="display: none;">
             <h1 class="title">Выбери тему</h1>
             <p class="subtitle">ИИ займёт противоположную позицию. Докажи, что ты прав.</p>
-            
+
+            <div class="name-row">
+                <input id="player-name" class="name-input" type="text" maxlength="20" placeholder="Твоё имя (необязательно)" aria-label="Твоё имя для таблицы лидеров">
+            </div>
+
             <div class="top-actions">
                 <button id="btn-refresh-themes" class="action-btn">🔄 Обновить темы</button>
                 <button id="btn-leaderboard" class="action-btn">🏆 Таблица лидеров</button>
@@ -145,16 +159,16 @@
         <div id="screen-chat">
             <div class="chat-header">
                 <h2 id="current-topic">Тема</h2>
-                <button class="btn-new" onclick="location.reload()">Новый спор</button>
+                <button class="btn-new" id="btn-new-debate">Новый спор</button>
             </div>
-            <div class="chat-messages" id="chat"></div>
+            <div class="chat-messages" id="chat" aria-live="polite"></div>
             <div class="chat-input-area">
-                <input id="input" type="text" placeholder="Напиши свой аргумент..." autocomplete="off">
-                <button id="send">➤</button>
+                <input id="input" type="text" maxlength="1000" placeholder="Напиши свой аргумент..." autocomplete="off" aria-label="Твой аргумент">
+                <button id="send" aria-label="Отправить аргумент">➤</button>
             </div>
         </div>
 
-        <div id="modal-verdict" class="modal">
+        <div id="modal-verdict" class="modal" role="dialog" aria-modal="true" aria-labelledby="verdict-title">
             <div class="verdict-card">
                 <div style="font-size:50px; margin-bottom:10px;" id="verdict-emoji">🏆</div>
                 <h2 id="verdict-title" style="font-size:28px; margin-bottom:5px;">Вердикт</h2>
@@ -163,35 +177,45 @@
                     <span>из 10000</span>
                 </div>
                 <div class="verdict-text-box" id="verdict-text">...</div>
-                <button class="btn-modal" style="background:rgba(255,255,255,0.1);" onclick="document.getElementById('modal-verdict').style.display='none'">Вернуться в чат</button>
-            </div>
-        </div>
-
-        <div id="modal-18plus" class="modal">
-            <div class="verdict-card" style="max-width: 400px;">
-                <div style="font-size: 40px; margin-bottom: 15px;">🔞</div>
-                <h2 style="margin-bottom: 15px; font-size: 22px;">Тема 18+</h2>
-                <p style="color: var(--text-muted); margin-bottom: 25px; font-size: 15px;">Эта тема содержит взрослые материалы. Подтвердите, что вам есть 18 лет.</p>
-                <div style="display: flex; gap: 10px; flex-direction: column;">
-                    <button id="btn-confirm-18" class="btn-modal">Мне есть 18 лет</button>
-                    <button onclick="document.getElementById('modal-18plus').style.display='none'" style="padding: 15px; background: transparent; border: 1px solid var(--glass-border); color: var(--text-muted); border-radius: 16px; cursor: pointer;">Отмена</button>
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                    <button class="btn-modal" id="btn-restart">🥊 Новый спор</button>
+                    <button class="btn-modal secondary" id="btn-close-verdict">Закрыть</button>
                 </div>
             </div>
         </div>
 
-        <div id="modal-leaderboard" class="modal">
+        <div id="modal-18plus" class="modal" role="dialog" aria-modal="true" aria-labelledby="title-18plus">
+            <div class="verdict-card" style="max-width: 400px;">
+                <div style="font-size: 40px; margin-bottom: 15px;">🔞</div>
+                <h2 id="title-18plus" style="margin-bottom: 15px; font-size: 22px;">Тема 18+</h2>
+                <p style="color: var(--text-muted); margin-bottom: 25px; font-size: 15px;">Эта тема содержит взрослые материалы. Подтвердите, что вам есть 18 лет.</p>
+                <div style="display: flex; gap: 10px; flex-direction: column;">
+                    <button id="btn-confirm-18" class="btn-modal">Мне есть 18 лет</button>
+                    <button id="btn-cancel-18" class="btn-modal secondary">Отмена</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="modal-leaderboard" class="modal" role="dialog" aria-modal="true" aria-labelledby="title-leaderboard">
             <div class="verdict-card" style="padding:30px;">
-                <h2 style="margin-bottom:20px;">🏆 Зал Славы</h2>
+                <h2 id="title-leaderboard" style="margin-bottom:20px;">🏆 Зал Славы</h2>
                 <div id="leaderboard-list" style="display:flex; flex-direction:column; gap:10px; max-height:300px; overflow-y:auto; text-align:left; margin-bottom:20px;"></div>
-                <button class="btn-modal" onclick="document.getElementById('modal-leaderboard').style.display='none'">Закрыть</button>
+                <button class="btn-modal" id="btn-close-leaderboard">Закрыть</button>
             </div>
         </div>
     </div>
 
     <script>
+        // ---------- Утилиты ----------
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        // ---------- Фон (частицы) ----------
         const canvas = document.getElementById('canvas-bg');
         const ctx = canvas.getContext('2d');
         let particles = [];
+        let animId = null;
         function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
         window.addEventListener('resize', resize); resize();
         class Particle {
@@ -200,9 +224,15 @@
             draw() { ctx.fillStyle = `rgba(255, 42, 95, ${this.opacity})`; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill(); }
         }
         for(let i=0; i<70; i++) particles.push(new Particle());
-        function animate() { ctx.clearRect(0,0,canvas.width,canvas.height); particles.forEach(p=>{p.update();p.draw();}); requestAnimationFrame(animate); }
+        function animate() { ctx.clearRect(0,0,canvas.width,canvas.height); particles.forEach(p=>{p.update();p.draw();}); animId = requestAnimationFrame(animate); }
         animate();
+        // Пауза анимации при скрытой вкладке (экономия батареи)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { if (animId) cancelAnimationFrame(animId); animId = null; }
+            else if (!animId) animate();
+        });
 
+        // ---------- DOM ----------
         const chat = document.getElementById('chat');
         const input = document.getElementById('input');
         const sendBtn = document.getElementById('send');
@@ -217,7 +247,9 @@
         const modalLeaderboard = document.getElementById('modal-leaderboard');
         const argFeedback = document.getElementById('arg-feedback');
         const flashOverlay = document.getElementById('flash-overlay');
+        const playerNameInput = document.getElementById('player-name');
 
+        // ---------- Состояние ----------
         let history = [];
         let round = 0;
         const MAX_ROUNDS = 5;
@@ -225,42 +257,57 @@
         let currentTopic = "";
         let cooldownTimer = null;
         let is18Unlocked = false;
-        let userScores = []; // Массив для хранения оценок аргументов
+        let userScores = [];
+        let loading = false;
 
         const icons = ["🎯", "🔥", "🤖", "🧠", "⚖️", "🌍", "💡", "🎭", "🚀", "📉", "🍕", "🎮", "📚", "🎨", "🏃", "🌱", "💻", "🎬", "🧩", "🗣️"];
 
-        async function loadThemes() {
-            btnRefreshThemes.disabled = true;
-            let timeLeft = 15;
-            btnRefreshThemes.textContent = `⏳ ${timeLeft} сек...`;
-            clearInterval(cooldownTimer);
-            cooldownTimer = setInterval(() => {
-                timeLeft--;
-                if (timeLeft > 0) btnRefreshThemes.textContent = `⏳ ${timeLeft} сек...`;
-                else { clearInterval(cooldownTimer); btnRefreshThemes.disabled = false; btnRefreshThemes.textContent = '🔄 Обновить темы'; }
-            }, 1000);
+        // ---------- Темы ----------
+        async function loadThemes(isRefresh) {
+            // Кулдаун только при ручном обновлении
+            if (isRefresh) {
+                btnRefreshThemes.disabled = true;
+                let timeLeft = 15;
+                btnRefreshThemes.textContent = `⏳ ${timeLeft} сек...`;
+                clearInterval(cooldownTimer);
+                cooldownTimer = setInterval(() => {
+                    timeLeft--;
+                    if (timeLeft > 0) btnRefreshThemes.textContent = `⏳ ${timeLeft} сек...`;
+                    else { clearInterval(cooldownTimer); btnRefreshThemes.disabled = false; btnRefreshThemes.textContent = '🔄 Обновить темы'; }
+                }, 1000);
+            }
 
             themesList.innerHTML = '<div style="text-align:center; padding:20px; color:var(--text-muted);">Генерация...</div>';
             is18Unlocked = false;
 
             try {
                 const res = await fetch(`/api/themes?t=${Date.now()}`);
+                if (!res.ok) throw new Error('bad status');
                 const data = await res.json();
                 screenLoading.style.display = 'none';
                 screenThemes.style.display = 'flex';
                 themesList.innerHTML = '';
-                
-                data.themes.forEach((themeObj, index) => {
-                    const is18 = themeObj.is_18plus;
-                    
+
+                (data.themes || []).forEach((themeObj, index) => {
+                    const is18 = !!themeObj.is_18plus;
+
                     const card = document.createElement('div');
-                    card.className = `theme-card ${is18 ? 'is-18plus' : ''}`;
-                    card.innerHTML = `
-                        <div class="theme-icon">${is18 ? '🔞' : icons[index % icons.length]}</div>
-                        <div class="theme-text">${themeObj.text}</div>
-                    `;
-                    
-                    card.onclick = () => {
+                    card.className = 'theme-card' + (is18 ? ' is-18plus' : '');
+                    card.setAttribute('role', 'button');
+                    card.setAttribute('tabindex', '0');
+
+                    const icon = document.createElement('div');
+                    icon.className = 'theme-icon';
+                    icon.textContent = is18 ? '🔞' : icons[index % icons.length];
+
+                    const txt = document.createElement('div');
+                    txt.className = 'theme-text';
+                    txt.textContent = themeObj.text; // безопасно: textContent
+
+                    card.appendChild(icon);
+                    card.appendChild(txt);
+
+                    const activate = () => {
                         if (is18 && !is18Unlocked) {
                             modal18Plus.style.display = 'flex';
                             document.getElementById('btn-confirm-18').onclick = () => {
@@ -268,35 +315,58 @@
                                 is18Unlocked = true;
                                 card.classList.remove('is-18plus');
                                 card.classList.add('is-unlocked');
-                                card.querySelector('.theme-icon').textContent = '🔓';
+                                icon.textContent = '🔓';
                             };
                         } else {
                             startSpar(themeObj.text);
                         }
                     };
+                    card.onclick = activate;
+                    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } };
+
                     themesList.appendChild(card);
                 });
             } catch (e) {
-                themesList.innerHTML = '<p style="color:red; text-align:center;">Ошибка загрузки</p>';
+                themesList.innerHTML = '<p style="color:var(--danger); text-align:center;">Ошибка загрузки тем. Попробуй обновить.</p>';
+                btnRefreshThemes.disabled = false;
+                btnRefreshThemes.textContent = '🔄 Обновить темы';
             }
         }
 
-        btnRefreshThemes.addEventListener('click', loadThemes);
+        btnRefreshThemes.addEventListener('click', () => loadThemes(true));
 
+        // ---------- Старт спора ----------
         function startSpar(topic) {
             currentTopic = topic;
             currentTopicEl.textContent = topic;
             screenThemes.style.display = 'none';
             screenChat.style.display = 'flex';
+            userScores = [];
+            history = [];
+            round = 0;
+            finished = false;
+            chat.innerHTML = '';
+            const opening = `Тема: "${topic}". Какую позицию ты займёшь?`;
+            addMessage('assistant', opening);
+            history.push({ role: 'assistant', text: opening }); // ИИ теперь «помнит» своё вступление
             input.focus();
-            userScores = []; // Очищаем оценки при новом споре
-            addMessage('assistant', `Тема: "${topic}". Какую позицию ты займёшь?`);
         }
 
+        // ---------- Сообщения ----------
         function addMessage(role, text) {
             const div = document.createElement('div');
             div.className = `message ${role}`;
-            div.innerHTML = `<div class="avatar">${role==='user'?'🧑':'🤖'}</div><div class="bubble">${text.replace(/\n/g, '<br>')}</div>`;
+
+            const avatar = document.createElement('div');
+            avatar.className = 'avatar';
+            avatar.textContent = role === 'user' ? '🧑' : '🤖';
+
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            bubble.innerHTML = escapeHtml(text).replace(/\n/g, '<br>'); // XSS-защита
+
+            div.appendChild(avatar);
+            div.appendChild(bubble);
             chat.appendChild(div);
             chat.scrollTop = chat.scrollHeight;
         }
@@ -308,18 +378,19 @@
             chat.appendChild(div); chat.scrollTop = chat.scrollHeight;
         }
         function removeTyping() { const el = document.getElementById('typing-indicator'); if(el) el.remove(); }
-        
-        function setLoading(loading) {
-            sendBtn.disabled = loading || finished;
-            input.disabled = loading || finished;
-            if (loading) { sendBtn.textContent = '...'; showTyping(); }
+
+        function setLoading(isLoading) {
+            loading = isLoading;
+            sendBtn.disabled = isLoading || finished;
+            input.disabled = isLoading || finished;
+            if (isLoading) { sendBtn.textContent = '...'; showTyping(); }
             else { sendBtn.textContent = '➤'; removeTyping(); }
-            if (!loading && !finished) input.focus();
+            if (!isLoading && !finished) input.focus();
         }
 
         function showArgFeedback(score, reason) {
-            userScores.push(score); // Сохраняем оценку
-            argFeedback.textContent = `${score > 50 ? '🔥' : '💧'} ${score}/100: ${reason}`;
+            userScores.push(score);
+            argFeedback.textContent = `${score > 50 ? '🔥' : '💧'} ${score}/100: ${reason || ''}`;
             argFeedback.className = `arg-feedback show ${score > 50 ? 'good' : 'bad'}`;
             flashOverlay.className = `flash-overlay ${score > 50 ? 'good' : 'bad'}`;
             flashOverlay.style.opacity = '1';
@@ -329,9 +400,11 @@
             }, 2500);
         }
 
+        // ---------- Отправка аргумента ----------
         async function sendMessage() {
+            if (loading || finished) return;
             const text = input.value.trim();
-            if (!text || finished) return;
+            if (!text) return;
 
             input.value = '';
             addMessage('user', text);
@@ -342,30 +415,31 @@
                 const res = await fetch('/api/spar', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        topic: currentTopic, 
-                        user_message: text, 
+                    body: JSON.stringify({
+                        topic: currentTopic,
+                        user_message: text,
                         history: history.slice(0, -1),
-                        user_scores: userScores // Отправляем накопленные оценки
+                        user_scores: userScores
                     })
                 });
-                if (!res.ok) throw new Error();
+                if (!res.ok) throw new Error('bad status');
                 const data = await res.json();
-                
+
                 setLoading(false);
                 showArgFeedback(data.argument_score, data.argument_reason);
-                
+
                 addMessage('assistant', data.reply);
                 history.push({ role: 'assistant', text: data.reply });
                 round = data.round;
-                
+
                 if (round >= MAX_ROUNDS) await getVerdict(currentTopic);
             } catch (e) {
                 setLoading(false);
-                addMessage('assistant', '❌ Ошибка соединения.');
+                addMessage('assistant', '❌ Ошибка соединения. Попробуй ещё раз.');
             }
         }
 
+        // ---------- Вердикт ----------
         async function getVerdict(topic) {
             finished = true;
             setLoading(true);
@@ -373,20 +447,31 @@
                 const res = await fetch('/api/verdict', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ topic, history, user_scores: userScores })
+                    body: JSON.stringify({
+                        topic,
+                        history,
+                        user_scores: userScores,
+                        player_name: (playerNameInput.value || '').trim() || null
+                    })
                 });
+                if (!res.ok) throw new Error('bad status');
                 const data = await res.json();
                 setLoading(false);
-                showVerdict(data.verdict);
+                showVerdict(data);
             } catch (e) {
                 setLoading(false);
-                addMessage('assistant', '❌ Ошибка вердикта.');
+                addMessage('assistant', '❌ Ошибка вердикта. Попробуй начать новый спор.');
             }
         }
 
-        function showVerdict(verdictText) {
-            const scoreMatch = verdictText.match(/Баллы:\s*(\d+)/);
-            const score = scoreMatch ? parseInt(scoreMatch[1]) : 5000;
+        function showVerdict(data) {
+            // Приоритет — структурированный score от бэкенда, иначе парсим текст (обратная совместимость)
+            const verdictText = data.verdict || data.text || '';
+            let score = (typeof data.score === 'number') ? data.score : null;
+            if (score === null) {
+                const m = verdictText.match(/Баллы:\s*(\d+)/);
+                score = m ? parseInt(m[1]) : 5000;
+            }
             const cleanText = verdictText.replace(/Баллы:\s*\d+/, '').trim();
 
             let color, title, emoji;
@@ -400,31 +485,71 @@
             const circle = document.getElementById('verdict-circle');
             circle.style.borderColor = color; circle.style.color = color;
             document.getElementById('verdict-score').textContent = score;
-            document.getElementById('verdict-text').innerHTML = cleanText.replace(/\n/g, '<br>');
+            document.getElementById('verdict-text').innerHTML = escapeHtml(cleanText).replace(/\n/g, '<br>');
             modalVerdict.style.display = 'flex';
         }
 
+        // ---------- Сброс / новый спор ----------
+        function resetGame() {
+            history = [];
+            round = 0;
+            finished = false;
+            userScores = [];
+            currentTopic = "";
+            chat.innerHTML = '';
+            input.value = '';
+            modalVerdict.style.display = 'none';
+            screenChat.style.display = 'none';
+            screenThemes.style.display = 'flex';
+            setLoading(false);
+            loadThemes(false);
+        }
+
+        document.getElementById('btn-restart').addEventListener('click', resetGame);
+        document.getElementById('btn-new-debate').addEventListener('click', resetGame);
+        document.getElementById('btn-close-verdict').addEventListener('click', () => { modalVerdict.style.display = 'none'; });
+        document.getElementById('btn-cancel-18').addEventListener('click', () => { modal18Plus.style.display = 'none'; });
+        document.getElementById('btn-close-leaderboard').addEventListener('click', () => { modalLeaderboard.style.display = 'none'; });
+
+        // ---------- Лидерборд ----------
         document.getElementById('btn-leaderboard').addEventListener('click', async () => {
             const list = document.getElementById('leaderboard-list');
             list.innerHTML = 'Загрузка...';
             modalLeaderboard.style.display = 'flex';
             try {
                 const res = await fetch('/api/leaderboard');
+                if (!res.ok) throw new Error('bad status');
                 const data = await res.json();
-                list.innerHTML = data.leaderboard.length ? '' : '<div style="text-align:center; color:var(--text-muted);">Пока пусто</div>';
+                list.innerHTML = '';
+                if (!data.leaderboard || !data.leaderboard.length) {
+                    list.innerHTML = '<div style="text-align:center; color:var(--text-muted);">Пока пусто</div>';
+                    return;
+                }
                 data.leaderboard.forEach(item => {
                     const row = document.createElement('div');
-                    row.style.cssText = 'display:flex; justify-content:space-between; padding:12px; background:rgba(255,255,255,0.05); border-radius:10px; margin-bottom:5px;';
-                    row.innerHTML = `<span>#${item.rank} ${item.topic}</span> <b style="color:var(--primary)">${item.score}</b>`;
+                    row.style.cssText = 'display:flex; justify-content:space-between; gap:10px; padding:12px; background:rgba(255,255,255,0.05); border-radius:10px; margin-bottom:5px;';
+
+                    const left = document.createElement('span');
+                    left.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+                    const name = item.player_name ? `${escapeHtml(item.player_name)}: ` : '';
+                    left.innerHTML = `#${item.rank} ${name}${escapeHtml(item.topic)}`;
+
+                    const right = document.createElement('b');
+                    right.style.cssText = 'color:var(--primary); flex-shrink:0;';
+                    right.textContent = item.score;
+
+                    row.appendChild(left);
+                    row.appendChild(right);
                     list.appendChild(row);
                 });
-            } catch { list.innerHTML = 'Ошибка'; }
+            } catch { list.innerHTML = 'Ошибка загрузки'; }
         });
 
+        // ---------- Обработчики ----------
         sendBtn.addEventListener('click', sendMessage);
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
-        
-        loadThemes();
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendMessage(); } });
+
+        loadThemes(false);
     </script>
 </body>
 </html>
