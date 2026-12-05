@@ -45,6 +45,7 @@ FORBIDDEN_KEYWORDS = [
     "аборт", "лгбт", "гендер", "феминизм", "сексизм"
 ]
 
+# Промпты
 SYSTEM_PROMPT = """Ты — опытный, но немного агрессивный спорщик. Ведёшь дискуссию на тему: {topic}
 
 Внимание: пользователь не указал свою позицию заранее. Твоя задача — прочитать его ПЕРВОЕ сообщение, определить, какую сторону он занял, и встать на ПРОТИВОПОЛОЖНУЮ позицию.
@@ -64,73 +65,31 @@ JUDGE_PROMPT = """Ты — независимый арбитр. Ты НЕ уча
 
 Правила:
 1. Оценивай АРГУМЕНТЫ, а не роли. Если аргументы пользователя сильнее — признай его победу.
-2. Критерии:
-   (а) Логика — чьи доводы были последовательнее.
-   (б) Конкретика/факты — кто привёл больше конкретных примеров.
-   (в) Убедительность — чьи формулировки были ярче.
-   (г) Юмор — кто использовал уместные шутки.
+2. Критерии: Логика, Конкретика, Убедительность, Юмор.
 3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ.
 4. В конце поставь ОЦЕНКИ от 0 до 10 для каждой стороны.
-
-Строго придерживайся формата:
-Логика: [кто победил] — [почему]
-Конкретика: [кто победил] — [почему]
-Убедительность: [кто победил] — [почему]
-Юмор: [кто победил] — [почему]
-Оценка Пользователь: [число от 0 до 10]
-Оценка ИИ: [число от 0 до 10]
-Общий победитель: [имя]
+Формат: Логика: [кто] - [почему]... Оценка Пользователь: [число], Оценка ИИ: [число]
 """
-
-# Запасные темы по категориям
-CATEGORY_THEMES = {
-    "Технологии": [
-        "Заменит ли ИИ программистов?", "Нужны ли права роботам?", 
-        "Опасен ли TikTok для психики?", "Сможет ли ИИ создать шедевр?",
-        "Нужен ли интернет вещей в доме?", "Криптовалюта: будущее или пузырь?"
-    ],
-    "Философия": [
-        "Смысл жизни: найти или создать?", "Свобода воли: иллюзия или реальность?",
-        "Что важнее: правда или комфорт?", "Может ли добро существовать без зла?",
-        "Стоит ли знать дату своей смерти?", "Быть добрым: сила или слабость?"
-    ],
-    "Отношения": [
-        "Существует ли любовь с первого взгляда?", "Дружба между мужчиной и женщиной возможна?",
-        "Стоит ли прощать измену?", "Ревность: любовь или собственничество?",
-        "Можно ли остаться друзьями после расставания?", "Как понять, что это настоящая любовь?"
-    ],
-    "Будущее": [
-        "Колонизация Марса: нужно ли это?", "Будут ли люди жить до 150 лет?",
-        "Смогут ли роботы заменить учителей?", "Что будет, если люди перестанут работать?",
-        "Перейдем ли мы на цифровые деньги?", "Будут ли люди жить в виртуальной реальности?"
-    ],
-    "Смешные": [
-        "Кто сильнее: слон или кит?", "Если бы хомяки правили миром?",
-        "Можно ли считать пиццу бутербродом?", "Смог бы ИИ заменить Деда Мороза?",
-        "Кто лучше: робот-пылесос или кот?", "Есть ли жизнь после сериала?"
-    ],
-    "18+": [
-        "Стоит ли жить вместе до свадьбы?", "Кто должен платить на первом свидании?",
-        "Можно ли иметь друзей противоположного пола после брака?", "Что важнее в отношениях: страсть или стабильность?",
-        "Стоит ли рассказывать партнеру о прошлом?", "Идеальное свидание: экстрим или ужин при свечах?",
-        "Нужно ли проверять телефон партнера?", "Идеальные отношения: страсть или дружба?"
-    ]
-}
 
 THEMES_PROMPT = """Ты — креативный генератор тем для споров. Придумай ровно 6 тем для дискуссии, строго по одной для каждой из следующих категорий:
+1. Технологии
+2. Философия
+3. Отношения
+4. Будущее
+5. Смешные
+6. 18+ (Взрослые темы про секс, эротику, границы в отношениях, интимные предпочтения. НЕ порнография, но откровенно и для взрослых).
 
-1. Технологии (про ИИ, гаджеты, интернет)
-2. Философия (про смысл жизни, мораль, сознание)
-3. Отношения (про любовь, дружбу, брак)
-4. Будущее (про колонизацию, роботов, долголетие)
-5. Смешные (нелепые, смешные ситуации)
-6. 18+ (взрослые темы про отношения, границы, но БЕЗ пошлости и нарушений закона)
-
-Правила:
-1. Верни ответ СТРОГО в формате: "Категория: Тема". Каждая тема с новой строки.
-2. Темы должны быть короткими (не более 12 слов) и неоднозначными.
-3. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО: политика, религия, военные конфликты, национализм.
+Верни ответ СТРОГО в формате: "Категория: Тема". Каждая тема с новой строки. Темы короткие (до 12 слов).
 """
+
+EVALUATE_PROMPT = """Ты — эксперт по риторике. Оцени аргумент пользователя в споре на тему "{topic}".
+Текст аргумента: "{argument}"
+
+Оцени его по шкале от 1 до 100, где 1 — полный бред, 100 — гениальный аргумент.
+Учти логику, факты и оригинальность.
+Верни ТОЛЬКО число от 1 до 100 и краткую причину (до 5 слов) через двоеточие. Пример: "85: Сильный исторический пример".
+"""
+
 
 class Message(BaseModel):
     role: str
@@ -145,6 +104,8 @@ class SparRequest(BaseModel):
 class SparResponse(BaseModel):
     reply: str
     round: int
+    argument_score: int  # Оценка аргумента пользователя
+    argument_reason: str
 
 class VerdictRequest(BaseModel):
     topic: str
@@ -164,28 +125,17 @@ def get_db():
 
 async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 1500) -> str:
     url = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
-    headers = {
-        "Authorization": f"Api-Key {API_KEY}",
-        "Content-Type": "application/json",
-    }
-    
+    headers = {"Authorization": f"Api-Key {API_KEY}", "Content-Type": "application/json"}
     if system_prompt:
         messages = [{"role": "system", "text": system_prompt}] + messages
-    
     body = {
         "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
-        "completionOptions": {
-            "stream": False,
-            "temperature": 0.9 if system_prompt == THEMES_PROMPT else 0.6,
-            "maxTokens": str(max_tokens),
-        },
+        "completionOptions": {"stream": False, "temperature": 0.7, "maxTokens": str(max_tokens)},
         "messages": messages,
     }
-    
     async with httpx.AsyncClient(timeout=25) as client:
         resp = await client.post(url, headers=headers, json=body)
         if resp.status_code != 200:
-            logger.error(f"YandexGPT Error: {resp.text}")
             raise HTTPException(status_code=500, detail=f"Yandex Error: {resp.text}")
         data = resp.json()
         return data["result"]["alternatives"][0]["message"]["text"]
@@ -197,7 +147,6 @@ def sanitize_reply(reply: str) -> str:
             reply = reply.split(marker)[0].strip()
             break
     return reply
-
 
 def is_topic_safe(topic: str) -> bool:
     topic_lower = topic.lower()
@@ -217,89 +166,75 @@ async def root():
 async def get_leaderboard(db: Session = Depends(get_db)):
     try:
         top_results = db.query(DebateResult).order_by(DebateResult.user_score.desc()).limit(10).all()
-        leaderboard = []
-        for idx, res in enumerate(top_results):
-            leaderboard.append({
-                "rank": idx + 1,
-                "topic": res.topic,
-                "score": res.user_score,
-                "date": res.created_at.strftime("%d.%m.%Y") if res.created_at else ""
-            })
-        return {"leaderboard": leaderboard}
-    except Exception as e:
-        logger.error(f"Ошибка получения таблицы лидеров: {e}")
+        return {"leaderboard": [{"rank": i+1, "topic": r.topic, "score": r.user_score} for i, r in enumerate(top_results)]}
+    except Exception:
         return {"leaderboard": []}
 
 
 @app.get("/api/themes")
 async def get_themes():
-    """Генерирует 6 тем (по одной на категорию)"""
     themes = []
-    categories = ["Технологии", "Философия", "Отношения", "Будущее", "Смешные", "18+"]
-    
     try:
-        # Пытаемся сгенерировать темы через ИИ
-        task = asyncio.create_task(call_llm(
-            [{"role": "user", "text": "Придумай 6 тем по одной для каждой категории."}], 
-            system_prompt=THEMES_PROMPT, 
-            max_tokens=400
-        ))
+        task = asyncio.create_task(call_llm([{"role": "user", "text": "Придумай 6 тем."}], system_prompt=THEMES_PROMPT, max_tokens=350))
         response = await asyncio.wait_for(task, timeout=12.0)
-        
-        # Разбираем ответ вида "Категория: Тема"
         for line in response.strip().split('\n'):
-            line = line.strip()
             if ":" in line:
-                parts = line.split(":", 1)
-                theme_text = parts[1].strip()
-                theme_text = re.sub(r'^[\d\.\-\*\s"«»]+', '', theme_text).strip()
+                theme_text = re.sub(r'^[\d\.\-\*\s"«»]+', '', line.split(":", 1)[1]).strip()
                 theme_text = re.sub(r'["»]+$', '', theme_text).strip()
-                
                 if theme_text and 10 < len(theme_text) < 150 and is_topic_safe(theme_text):
                     themes.append(theme_text)
-                        
     except Exception as e:
-        logger.error(f"ИИ не справился: {e}")
+        logger.error(f"ИИ упал: {e}")
     
-    # Если ИИ не выдал нужное количество, добиваем из списка категорий
-    if len(themes) < 6:
-        logger.info(f"ИИ сгенерировал {len(themes)} тем. Добиваем...")
-        random.shuffle(categories)
-        for cat in categories:
-            if len(themes) >= 6:
-                break
-            cat_list = CATEGORY_THEMES.get(cat, [])
-            random.shuffle(cat_list)
-            for t in cat_list:
-                if t not in themes and is_topic_safe(t):
-                    themes.append(t)
-                    break
-    
-    # Перемешиваем финальный список
-    random.shuffle(themes)
-    
-    # Отдаем 6 тем
+    # Запасные, если ИИ не справился
+    fallback = [
+        "Заменит ли ИИ программистов?", "Смысл жизни: найти или создать?", 
+        "Существует ли любовь с первого взгляда?", "Будут ли люди жить до 150 лет?",
+        "Кто лучше: робот-пылесос или кот?", "Стоит ли жить вместе до свадьбы?"
+    ]
+    while len(themes) < 6:
+        themes.append(random.choice(fallback))
+        
     return {"themes": themes[:6]}
 
 
 @app.post("/api/spar", response_model=SparResponse)
 async def spar(req: SparRequest):
     try:
-        if req.user_stance:
-            stance_instruction = f"Пользователь занял позицию: '{req.user_stance}'. Твоя задача — занять ПРОТИВОПОЛОЖНУЮ позицию."
-        else:
-            stance_instruction = "Ты сам должен определить противоположную позицию по теме."
-
-        prompt = SYSTEM_PROMPT.format(topic=req.topic)
-        prompt += f"\n{stance_instruction}"
-
+        # 1. Оцениваем аргумент пользователя
+        eval_task = asyncio.create_task(call_llm(
+            [{"role": "user", "text": "Оцени аргумент."}], 
+            system_prompt=EVALUATE_PROMPT.format(topic=req.topic, argument=req.user_message),
+            max_tokens=50
+        ))
+        
+        # 2. Генерируем ответ ИИ
+        stance_instruction = "Определи позицию пользователя и займи ПРОТИВОПОЛОЖНУЮ."
+        prompt = SYSTEM_PROMPT.format(topic=req.topic) + f"\n{stance_instruction}"
         messages = [{"role": m.role, "text": m.text} for m in req.history]
         messages.append({"role": "user", "text": req.user_message})
+        
+        reply_task = asyncio.create_task(call_llm(messages, system_prompt=prompt))
+        
+        # Ждем оба результата
+        eval_result = await eval_task
+        reply = await reply_task
+        
+        # Парсим оценку
+        score = 50
+        reason = "Средний аргумент"
+        match = re.search(r'(\d+):\s*(.*)', eval_result)
+        if match:
+            score = int(match.group(1))
+            reason = match.group(2).strip()
 
-        reply = await call_llm(messages, system_prompt=prompt)
         reply = sanitize_reply(reply)
-
-        return SparResponse(reply=reply, round=len(req.history) // 2 + 1)
+        return SparResponse(
+            reply=reply, 
+            round=len(req.history) // 2 + 1,
+            argument_score=score,
+            argument_reason=reason
+        )
     except Exception as e:
         logger.error(f"ОШИБКА В SPAR: {repr(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -307,45 +242,26 @@ async def spar(req: SparRequest):
 
 @app.post("/api/verdict", response_model=VerdictResponse)
 async def verdict(req: VerdictRequest, db: Session = Depends(get_db)):
-    transcript = "\n".join(
-        f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}"
-        for m in req.history
-    )
-
-    judge_messages = [{
-        "role": "user",
-        "text": f"Вот стенограмма спора:\n\n{transcript}\n\nВынеси вердикт строго по формату."
-    }]
-    
+    transcript = "\n".join(f"{'ПОЛЬЗОВАТЕЛЬ' if m.role == 'user' else 'ИИ'}: {m.text}" for m in req.history)
+    judge_messages = [{"role": "user", "text": f"Вот стенограмма спора:\n\n{transcript}\n\nВынеси вердикт."}]
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
 
     user_score_match = re.search(r"Оценка Пользователь:\s*(\d+)", result)
     ai_score_match = re.search(r"Оценка ИИ:\s*(\d+)", result)
-
     user_score = int(user_score_match.group(1)) if user_score_match else 5
     ai_score = int(ai_score_match.group(1)) if ai_score_match else 5
 
     total_score = user_score + ai_score
-    if total_score == 0:
-        final_score = 5000
-    else:
-        final_score = round((user_score / total_score) * 10000)
+    final_score = round((user_score / total_score) * 10000) if total_score > 0 else 5000
 
-    result = re.sub(r"Баллы:\s*\d+", "", result).strip()
-    result += f"\n\nБаллы: {final_score}"
+    result = re.sub(r"Баллы:\s*\d+", "", result).strip() + f"\n\nБаллы: {final_score}"
 
     try:
-        new_debate = DebateResult(
-            topic=req.topic,
-            user_score=final_score,
-            ai_score=10000 - final_score
-        )
+        new_debate = DebateResult(topic=req.topic, user_score=final_score, ai_score=10000 - final_score)
         db.add(new_debate)
         db.commit()
-        db.refresh(new_debate)
-        logger.info(f"✅ Результат сохранен: {final_score}")
     except Exception as e:
-        logger.error(f"❌ Ошибка сохранения: {repr(e)}")
+        logger.error(f"Ошибка БД: {e}")
         db.rollback()
 
     return VerdictResponse(verdict=result)
