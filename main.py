@@ -1,7 +1,15 @@
 """
-Спор с ИИ — backend (FastAPI + YandexGPT).
+Спор с ИИ — backend (FastAPI + YandexGPT). Версия 2.1 (исправленная оценка).
 
-Стек: FastAPI, SQLAlchemy (SQLite), Yandex Foundation Models API.
+Что исправлено:
+  1. Устойчивый парсинг оценок арбитра: сначала JSON, затем «мягкий» regex.
+     Раньше любой нестандартный формат ответа («Оценка Стороны А», markdown,
+     тире вместо двоеточия) молча давал дефолт 5/5 -> всегда 5000 баллов.
+  2. Подсчёт итога по РАЗНИЦЕ оценок, а не по доле: арбитры-LLM ставят обеим
+     сторонам близкие оценки (7-8), из-за чего доля всегда была ~50% (~5000).
+  3. В JUDGE_PROMPT добавлено требование строгого и различающегося оценивания.
+  4. player_name теперь сохраняется (столбец есть в database.py + авто-миграция).
+
 Эндпоинты совместимы с index.html:
   GET  /api/themes       -> {"themes": [{"category","text","is_18plus"}]}
   POST /api/spar         -> {"reply","round","argument_score","argument_reason"}
@@ -9,13 +17,6 @@
   GET  /api/leaderboard  -> {"leaderboard": [{"rank","topic","score","player_name"}]}
   GET  /                 -> index.html
   GET  /health           -> {"status":"ok"}
-
-Переменные окружения:
-  API_KEY        — Yandex Cloud API-ключ (обязателен)
-  FOLDER_ID      — Yandex Cloud folder id (обязателен)
-  YANDEX_MODEL   — модель, по умолчанию "yandexgpt-5.1"
-                   (если Pro недоступен — поставь "yandexgpt-5.1")
-  MAX_ROUNDS     — число раундов, по умолчанию 5
 """
 
 from fastapi import FastAPI, HTTPException, Depends, Request
@@ -46,7 +47,7 @@ YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-5.1").strip()
 MAX_ROUNDS = int(os.getenv("MAX_ROUNDS", "5"))
 YANDEX_URL = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
 
-app = FastAPI(title="Спор с ИИ", version="2.0")
+app = FastAPI(title="Спор с ИИ", version="2.1")
 
 app.add_middleware(
     CORSMiddleware,
@@ -125,7 +126,8 @@ JUDGE_PROMPT = """Ты — независимый арбитр. Ты НЕ уча
 1. Если аргументы Стороны А сильнее — признай победу Стороны А. Если Стороны Б — победу Стороны Б.
 2. Критерии: Логика, Конкретика (факты/примеры), Убедительность.
 3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ (со ссылкой на текст).
-4. В конце поставь ОЦЕНКИ от 0 до 10 для Стороны А и Стороны Б.
+4. Оценивай СТРОГО: 10 — только безупречная аргументация, 7-8 — хорошая, 5 — средняя, 3 и ниже — слабая.
+5. Оценки сторон ОБЯЗАНЫ различаться, если одна сторона аргументировала хотя бы немного лучше. Не ставь одинаковые оценки.
 
 Формат ответа:
 Логика: [Сторона А или Б] — [почему]
@@ -133,6 +135,9 @@ JUDGE_PROMPT = """Ты — независимый арбитр. Ты НЕ уча
 Убедительность: [Сторона А или Б] — [почему]
 Оценка Сторона А: [число от 0 до 10]
 Оценка Сторона Б: [число от 0 до 10]
+
+В самом конце, на отдельной строке, выведи ТОЛЬКО JSON без пояснений:
+{"score_a": <число>, "score_b": <число>}
 """
 
 THEMES_PROMPT = """Ты — креативный генератор тем для споров. Придумай ровно 6 тем для дискуссии, строго по одной для каждой из следующих категорий:
@@ -271,6 +276,38 @@ def parse_json_block(text: str):
                 return None
     return None
 
+def parse_side_score(text: str, side: str) -> int:
+    """
+    Устойчивый поиск оценки стороны (side = 'А' или 'Б').
+    Возвращает оценку или -1, если не найдена (НЕ дефолт 5!).
+    Распознаёт: «Оценка Сторона А: 9», «Оценка Стороны А: 9»,
+    «**Оценка Сторона А:** 9», «Оценка стороны А - 9», «Оценка Сторона А — 9».
+    """
+    pattern = rf"Оценк[аи]\s+Сторон[аы]\s*{side}\s*[:\-–—]*\s*\**\s*(\d+)"
+    m = re.search(pattern, text, re.IGNORECASE)
+    return int(m.group(1)) if m else -1
+
+def extract_judge_scores(result: str):
+    """
+    Достаёт оценки арбитра: сначала из JSON-хвоста, затем regex.
+    Возвращает (score_a, score_b) или (None, None), если не удалось.
+    """
+    # 1) JSON в конце ответа
+    try:
+        m = re.search(r'\{[^{}]*"score_a"[^{}]*\}', result, re.S)
+        if m:
+            obj = json.loads(m.group(0))
+            return int(obj["score_a"]), int(obj["score_b"])
+    except Exception:
+        pass
+
+    # 2) Мягкий regex
+    a = parse_side_score(result, "А")
+    b = parse_side_score(result, "Б")
+    if a >= 0 and b >= 0:
+        return a, b
+    return None, None
+
 # ----------------------------------------------------------------------------
 # Эндпоинты
 # ----------------------------------------------------------------------------
@@ -392,15 +429,35 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
     judge_messages = [{"role": "user", "text": f"Вот стенограмма спора:\n\n{transcript}\n\nВынеси вердикт."}]
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
 
-    score_a_match = re.search(r"Оценка Сторона А:\s*(\d+)", result)
-    score_b_match = re.search(r"Оценка Сторона Б:\s*(\d+)", result)
-    score_a = int(score_a_match.group(1)) if score_a_match else 5
-    score_b = int(score_b_match.group(1)) if score_b_match else 5
+    score_a, score_b = extract_judge_scores(result)
+
+    # Если оценки не распознаны — переспрашиваем арбитра один раз,
+    # вместо молчаливого дефолта 5/5 (который давал вечные 5000).
+    if score_a is None:
+        try:
+            retry = await call_llm(
+                [{"role": "user", "text":
+                    "Вот вердикт арбитра:\n\n" + result +
+                    "\n\nВыпиши из него ТОЛЬКО оценки в формате JSON: {\"score_a\": X, \"score_b\": Y}"}],
+                max_tokens=60,
+            )
+            parsed = parse_json_block(retry)
+            if isinstance(parsed, dict) and "score_a" in parsed and "score_b" in parsed:
+                score_a, score_b = int(parsed["score_a"]), int(parsed["score_b"])
+        except Exception as e:
+            print(f"[verdict] retry parse error: {e}")
+
+    if score_a is None:
+        print(f"[verdict] оценки не распознаны, фолбэк 5/5. Ответ арбитра: {result[:300]}")
+        score_a, score_b = 5, 5
+
+    score_a = max(0, min(10, score_a))
+    score_b = max(0, min(10, score_b))
 
     user_score_raw = score_a if mapping["user"] == "Сторона А" else score_b
     ai_score_raw = score_b if mapping["user"] == "Сторона А" else score_a
 
-    # Математическая корректировка по среднему баллу аргументов
+    # Корректировка по среднему баллу аргументов за раунд
     if req.user_scores:
         avg_user_score = sum(req.user_scores) / len(req.user_scores)
         if avg_user_score > 60:
@@ -408,15 +465,19 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
         elif avg_user_score < 40:
             user_score_raw -= 1
 
-    total_raw = user_score_raw + ai_score_raw
-    final_score = 5000 if total_raw <= 0 else round((user_score_raw / total_raw) * 10000)
-    final_score = max(0, min(10000, final_score))
+    # ИТОГ ПО РАЗНИЦЕ, а не по доле.
+    # Раньше: user/(user+ai)*10000 — при оценках 7 vs 8 всегда ~5000.
+    # Теперь: разница в 1 балл = 1000 очков, победа 9 vs 3 = 10000.
+    diff = user_score_raw - ai_score_raw
+    final_score = max(0, min(10000, 5000 + diff * 1000))
 
     # Заменяем метки сторон на человеческие
     for role, label in mapping.items():
         human_label = "ПОЛЬЗОВАТЕЛЬ" if role == "user" else "ИИ"
         result = result.replace(label, human_label)
 
+    # Убираем служебный JSON-хвост из текста вердикта
+    result = re.sub(r'\{[^{}]*"score_a"[^{}]*\}', "", result).strip()
     result = re.sub(r"Баллы:\s*\d+", "", result).strip() + f"\n\nБаллы: {final_score}"
 
     try:
