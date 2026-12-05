@@ -13,7 +13,7 @@
 Переменные окружения:
   API_KEY        — Yandex Cloud API-ключ (обязателен)
   FOLDER_ID      — Yandex Cloud folder id (обязателен)
-  YANDEX_MODEL   — модель, по умолчанию "yandexgpt-5.1-pro"
+  YANDEX_MODEL   — модель, по умолчанию "yandexgpt-5.1"
                    (если Pro недоступен — поставь "yandexgpt-5.1")
   MAX_ROUNDS     — число раундов, по умолчанию 5
 """
@@ -42,7 +42,7 @@ from database import SessionLocal, DebateResult
 # ----------------------------------------------------------------------------
 API_KEY = os.getenv("API_KEY", "").strip()
 FOLDER_ID = os.getenv("FOLDER_ID", "").strip()
-YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-5.1-pro").strip()
+YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-5.1").strip()
 MAX_ROUNDS = int(os.getenv("MAX_ROUNDS", "5"))
 YANDEX_URL = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
 
