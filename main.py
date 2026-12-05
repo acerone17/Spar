@@ -71,14 +71,23 @@ JUDGE_PROMPT = """Ты — независимый арбитр. Ты НЕ уча
 """
 
 THEMES_PROMPT = """Ты — креативный генератор тем для споров. Придумай ровно 6 тем для дискуссии, строго по одной для каждой из следующих категорий:
-1. Технологии
-2. Философия
-3. Отношения
-4. Будущее
-5. Смешные
+1. Технологии (про ИИ, гаджеты, интернет)
+2. Философия (про смысл жизни, мораль, сознание)
+3. Отношения (про любовь, дружбу, брак)
+4. Будущее (про колонизацию, роботов, долголетие)
+5. Смешные (нелепые, смешные ситуации)
 6. 18+ (Взрослые темы про секс, эротику, границы в отношениях, интимные предпочтения. НЕ порнография, но откровенно и для взрослых).
 
-Верни ответ СТРОГО в формате: "Категория: Тема". Каждая тема с новой строки. Темы короткие (до 12 слов).
+Верни ответ СТРОГО в формате JSON-массива объектов:
+[
+  {"category": "Технологии", "text": "Текст темы"},
+  {"category": "Философия", "text": "Текст темы"},
+  {"category": "Отношения", "text": "Текст темы"},
+  {"category": "Будущее", "text": "Текст темы"},
+  {"category": "Смешные", "text": "Текст темы"},
+  {"category": "18+", "text": "Текст темы"}
+]
+Никакого другого текста, только JSON.
 """
 
 EVALUATE_PROMPT = """Ты — эксперт по риторике. Оцени аргумент пользователя в споре на тему "{topic}".
@@ -89,26 +98,30 @@ EVALUATE_PROMPT = """Ты — эксперт по риторике. Оцени �
 Верни ТОЛЬКО число от 1 до 100 и краткую причину (до 5 слов) через двоеточие. Пример: "85: Сильный исторический пример".
 """
 
-# Огромный запасной список
+# Запасные темы с жесткой привязкой к категориям
 FALLBACK_THEMES = [
-    "Смысл жизни: найти или создать самому?", "Свобода воли: иллюзия или реальность?",
-    "Стоит ли знать дату своей смерти?", "Можно ли оправдать ложь во спасение?",
-    "Любовь — это химия или магия?", "Быть добрым: сила или слабость?",
-    "Если бы хомяки правили миром?", "Можно ли считать пиццу бутербродом?",
-    "Смог бы ИИ заменить Деда Мороза?", "Кто лучше: робот-пылесос или кот?",
-    "Заменит ли ИИ программистов?", "Криптовалюта: будущее или пузырь?",
-    "Социальные сети: общение или зависимость?", "Смогут ли роботы заменить учителей?",
-    "Удалённая работа: свобода или ловушка?", "Кто должен платить на первом свидании?",
-    "Брак: пережиток прошлого или необходимость?", "Стоит ли тратить деньги на путешествия?",
-    "Сон: роскошь или необходимость?", "Можно ли изменить характер человека?",
-    "Что важнее: IQ или EQ?", "Зависит ли успех от удачи или от труда?",
-    "Кто круче: Marvel или DC?", "Что важнее в кино: сюжет или спецэффекты?",
-    "Спорт: здоровье или способ заработать?", "Киберспорт: это спорт или развлечение?",
-    "Вегетарианство: польза или мода?", "Фастфуд: убивает или спасает?",
-    "Стоит ли жить вместе до свадьбы?", "Можно ли иметь друзей противоположного пола после брака?",
-    "Что важнее в отношениях: страсть или стабильность?", "Идеальное свидание: экстрим или ужин при свечах?",
-    "Стоит ли рассказывать партнеру о прошлом?", "Романтические комедии: вредный или полезный жанр?"
+    {"category": "Технологии", "text": "Заменит ли ИИ программистов?"},
+    {"category": "Философия", "text": "Смысл жизни: найти или создать?"},
+    {"category": "Отношения", "text": "Существует ли любовь с первого взгляда?"},
+    {"category": "Будущее", "text": "Будут ли люди жить до 150 лет?"},
+    {"category": "Смешные", "text": "Кто лучше: робот-пылесос или кот?"},
+    {"category": "18+", "text": "Стоит ли жить вместе до свадьбы?"},
+    {"category": "Технологии", "text": "Опасен ли TikTok для психики?"},
+    {"category": "Философия", "text": "Свобода воли: иллюзия или реальность?"},
+    {"category": "Отношения", "text": "Можно ли остаться друзьями после расставания?"},
+    {"category": "Будущее", "text": "Колонизация Марса: нужно ли это?"},
+    {"category": "Смешные", "text": "Можно ли считать пиццу бутербродом?"},
+    {"category": "18+", "text": "Кто должен платить на первом свидании?"},
+    {"category": "Технологии", "text": "Нужны ли права роботам?"},
+    {"category": "Философия", "text": "Может ли добро существовать без зла?"},
+    {"category": "Отношения", "text": "Ревность: любовь или собственничество?"},
+    {"category": "Будущее", "text": "Перейдем ли мы на цифровые деньги?"},
+    {"category": "Смешные", "text": "Есть ли жизнь после сериала?"},
+    {"category": "18+", "text": "Что важнее в отношениях: страсть или стабильность?"}
 ]
+
+# Глобальная переменная для хранения последних тем (чтобы не повторяться)
+last_themes_texts = []
 
 class Message(BaseModel):
     role: str
@@ -148,10 +161,10 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
         messages = [{"role": "system", "text": system_prompt}] + messages
     body = {
         "modelUri": f"gpt://{FOLDER_ID}/yandexgpt-5.1", 
-        "completionOptions": {"stream": False, "temperature": 0.8, "maxTokens": str(max_tokens)},
+        "completionOptions": {"stream": False, "temperature": 0.95, "maxTokens": str(max_tokens)},
         "messages": messages,
     }
-    async with httpx.AsyncClient(timeout=25) as client:
+    async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.post(url, headers=headers, json=body)
         if resp.status_code != 200:
             raise HTTPException(status_code=500, detail=f"Yandex Error: {resp.text}")
@@ -191,40 +204,61 @@ async def get_leaderboard(db: Session = Depends(get_db)):
 
 @app.get("/api/themes")
 async def get_themes(request: Request, response: Response):
-    # Отключаем кэширование
+    global last_themes_texts
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
 
     themes = []
     
-    # Перемешиваем запасной список в самом начале, чтобы даже при сбое ИИ темы были разные
-    random.shuffle(FALLBACK_THEMES)
-
     try:
-        task = asyncio.create_task(call_llm([{"role": "user", "text": "Придумай 6 тем."}], system_prompt=THEMES_PROMPT, max_tokens=350))
-        response_ai = await asyncio.wait_for(task, timeout=12.0)
+        # Просим ИИ сгенерировать JSON
+        task = asyncio.create_task(call_llm(
+            [{"role": "user", "text": "Сгенерируй темы в формате JSON."}], 
+            system_prompt=THEMES_PROMPT, 
+            max_tokens=500
+        ))
+        response_ai = await asyncio.wait_for(task, timeout=20.0) # Увеличили таймаут
         
-        for line in response_ai.strip().split('\n'):
-            if ":" in line:
-                theme_text = re.sub(r'^[\d\.\-\*\s"«»]+', '', line.split(":", 1)[1]).strip()
-                theme_text = re.sub(r'["»]+$', '', theme_text).strip()
-                if theme_text and 10 < len(theme_text) < 150 and is_topic_safe(theme_text):
-                    themes.append(theme_text)
+        # Чистим от возможных markdown-тегов
+        response_ai = re.sub(r'```json|```', '', response_ai).strip()
+        
+        # Парсим JSON
+        import json
+        try:
+            parsed = json.loads(response_ai)
+            for item in parsed:
+                if "text" in item and "category" in item:
+                    if is_topic_safe(item["text"]):
+                        themes.append(item)
+        except json.JSONDecodeError:
+            logger.error(f"Не удалось распарсить JSON: {response_ai}")
+            
     except Exception as e:
         logger.error(f"ИИ упал: {e}. Берем из списка.")
     
-    # Добиваем из запасного списка (он уже перемешан)
-    for t in FALLBACK_THEMES:
-        if len(themes) >= 6:
-            break
-        if t not in themes and is_topic_safe(t):
-            themes.append(t)
+    # Если ИИ не справился, берем из запасного списка
+    if len(themes) < 6:
+        logger.info("Используем запасной список.")
+        # Фильтруем те, что уже были
+        available = [t for t in FALLBACK_THEMES if t["text"] not in last_themes_texts]
+        random.shuffle(available)
+        
+        for cat in ["Технологии", "Философия", "Отношения", "Будущее", "Смешные", "18+"]:
+            for t in available:
+                if t["category"] == cat and t not in themes:
+                    themes.append(t)
+                    break
+
+    # Принудительно ставим 18+ на последнее место и добавляем флаг
+    for t in themes:
+        t["is_18plus"] = (t.get("category") == "18+")
     
-    # Перемешиваем итоговый список
-    random.shuffle(themes)
+    # Сортируем: 18+ в конец
+    themes.sort(key=lambda x: x["is_18plus"])
     
-    return {"themes": themes[:6]}
+    # Запоминаем сгенерированные темы
+    last_themes_texts = [t["text"] for t in themes]
+    
+    return {"themes": themes}
 
 
 @app.post("/api/spar", response_model=SparResponse)
