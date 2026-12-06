@@ -1,24 +1,6 @@
 """
-Спор с ИИ — backend (FastAPI + YandexGPT). Версия 2.1 (исправленная оценка).
-
-Что исправлено:
-  1. Устойчивый парсинг оценок арбитра: сначала JSON, затем «мягкий» regex.
-     Раньше любой нестандартный формат ответа («Оценка Стороны А», markdown,
-     тире вместо двоеточия) молча давал дефолт 5/5 -> всегда 5000 баллов.
-  2. Подсчёт итога по РАЗНИЦЕ оценок, а не по доле: арбитры-LLM ставят обеим
-     сторонам близкие оценки (7-8), из-за чего доля всегда была ~50% (~5000).
-  3. В JUDGE_PROMPT добавлено требование строгого и различающегося оценивания.
-  4. player_name теперь сохраняется (столбец есть в database.py + авто-миграция).
-
-Эндпоинты совместимы с index.html:
-  GET  /api/themes       -> {"themes": [{"category","text","is_18plus"}]}
-  POST /api/spar         -> {"reply","round","argument_score","argument_reason"}
-  POST /api/verdict      -> {"verdict","score"}
-  GET  /api/leaderboard  -> {"leaderboard": [{"rank","topic","score","player_name"}]}
-  GET  /                 -> index.html
-  GET  /health           -> {"status":"ok"}
+Спор с ИИ — backend (FastAPI + YandexGPT). Версия 2.2 (улучшенный UI).
 """
-
 from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -38,16 +20,13 @@ from collections import defaultdict, deque
 
 from database import SessionLocal, DebateResult
 
-# ----------------------------------------------------------------------------
-# Конфигурация
-# ----------------------------------------------------------------------------
 API_KEY = os.getenv("API_KEY", "").strip()
 FOLDER_ID = os.getenv("FOLDER_ID", "").strip()
 YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-5.1").strip()
 MAX_ROUNDS = int(os.getenv("MAX_ROUNDS", "5"))
 YANDEX_URL = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
 
-app = FastAPI(title="Спор с ИИ", version="2.1")
+app = FastAPI(title="Спор с ИИ", version="2.2")
 
 app.add_middleware(
     CORSMiddleware,
@@ -56,9 +35,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ----------------------------------------------------------------------------
-# Security headers
-# ----------------------------------------------------------------------------
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -72,9 +48,6 @@ async def security_headers(request: Request, call_next):
     )
     return response
 
-# ----------------------------------------------------------------------------
-# Rate limiting (in-memory, по IP)
-# ----------------------------------------------------------------------------
 _rate_lock = threading.Lock()
 _rate_buckets = defaultdict(deque)
 RATE_LIMIT = 30
@@ -90,9 +63,6 @@ def check_rate_limit(ip: str):
             raise HTTPException(status_code=429, detail="Слишком много запросов. Подожди немного.")
         bucket.append(now)
 
-# ----------------------------------------------------------------------------
-# Промпты
-# ----------------------------------------------------------------------------
 FORBIDDEN_KEYWORDS = [
     "политик", "выборы", "президент", "правительство", "парламент", "депутат",
     "война", "военный", "конфликт", "санкции", "оппозиция", "митинг",
@@ -175,9 +145,6 @@ FALLBACK_THEMES = [
 
 last_themes_texts = []
 
-# ----------------------------------------------------------------------------
-# Модели
-# ----------------------------------------------------------------------------
 class Message(BaseModel):
     role: str
     text: str = ""
@@ -204,9 +171,6 @@ class VerdictResponse(BaseModel):
     verdict: str
     score: int
 
-# ----------------------------------------------------------------------------
-# БД
-# ----------------------------------------------------------------------------
 def get_db():
     db = SessionLocal()
     try:
@@ -214,9 +178,6 @@ def get_db():
     finally:
         db.close()
 
-# ----------------------------------------------------------------------------
-# LLM (YandexGPT)
-# ----------------------------------------------------------------------------
 async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 1500) -> str:
     if not API_KEY or not FOLDER_ID:
         raise HTTPException(status_code=503, detail="LLM не настроен (API_KEY / FOLDER_ID).")
@@ -232,7 +193,7 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
     headers = {"Authorization": f"Api-Key {API_KEY}", "Content-Type": "application/json"}
 
     last_err = None
-    for attempt in range(2):  # один ретрай на сетевые сбои
+    for attempt in range(2):
         try:
             async with httpx.AsyncClient(timeout=40) as client:
                 resp = await client.post(YANDEX_URL, headers=headers, json=body)
@@ -247,9 +208,6 @@ async def call_llm(messages: list, system_prompt: str = None, max_tokens: int = 
             await asyncio.sleep(0.5)
     raise HTTPException(status_code=502, detail=f"LLM недоступен: {last_err}")
 
-# ----------------------------------------------------------------------------
-# Утилиты
-# ----------------------------------------------------------------------------
 def sanitize_reply(reply: str) -> str:
     for marker in ["Пользователь:", "Ассистент:", "User:", "Assistant:"]:
         if marker in reply:
@@ -277,22 +235,11 @@ def parse_json_block(text: str):
     return None
 
 def parse_side_score(text: str, side: str) -> int:
-    """
-    Устойчивый поиск оценки стороны (side = 'А' или 'Б').
-    Возвращает оценку или -1, если не найдена (НЕ дефолт 5!).
-    Распознаёт: «Оценка Сторона А: 9», «Оценка Стороны А: 9»,
-    «**Оценка Сторона А:** 9», «Оценка стороны А - 9», «Оценка Сторона А — 9».
-    """
     pattern = rf"Оценк[аи]\s+Сторон[аы]\s*{side}\s*[:\-–—]*\s*\**\s*(\d+)"
     m = re.search(pattern, text, re.IGNORECASE)
     return int(m.group(1)) if m else -1
 
 def extract_judge_scores(result: str):
-    """
-    Достаёт оценки арбитра: сначала из JSON-хвоста, затем regex.
-    Возвращает (score_a, score_b) или (None, None), если не удалось.
-    """
-    # 1) JSON в конце ответа
     try:
         m = re.search(r'\{[^{}]*"score_a"[^{}]*\}', result, re.S)
         if m:
@@ -301,16 +248,12 @@ def extract_judge_scores(result: str):
     except Exception:
         pass
 
-    # 2) Мягкий regex
     a = parse_side_score(result, "А")
     b = parse_side_score(result, "Б")
     if a >= 0 and b >= 0:
         return a, b
     return None, None
 
-# ----------------------------------------------------------------------------
-# Эндпоинты
-# ----------------------------------------------------------------------------
 @app.get("/health")
 async def health():
     return {"status": "ok"}
@@ -420,7 +363,6 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
     if request is not None:
         check_rate_limit(request.client.host if request.client else "unknown")
 
-    # Анонимная стенограмма: случайно решаем, кто Сторона А, а кто Б
     sides = ["user", "assistant"]
     random.shuffle(sides)
     mapping = {sides[0]: "Сторона А", sides[1]: "Сторона Б"}
@@ -431,8 +373,6 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
 
     score_a, score_b = extract_judge_scores(result)
 
-    # Если оценки не распознаны — переспрашиваем арбитра один раз,
-    # вместо молчаливого дефолта 5/5 (который давал вечные 5000).
     if score_a is None:
         try:
             retry = await call_llm(
@@ -457,7 +397,6 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
     user_score_raw = score_a if mapping["user"] == "Сторона А" else score_b
     ai_score_raw = score_b if mapping["user"] == "Сторона А" else score_a
 
-    # Корректировка по среднему баллу аргументов за раунд
     if req.user_scores:
         avg_user_score = sum(req.user_scores) / len(req.user_scores)
         if avg_user_score > 60:
@@ -465,18 +404,13 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
         elif avg_user_score < 40:
             user_score_raw -= 1
 
-    # ИТОГ ПО РАЗНИЦЕ, а не по доле.
-    # Раньше: user/(user+ai)*10000 — при оценках 7 vs 8 всегда ~5000.
-    # Теперь: разница в 1 балл = 1000 очков, победа 9 vs 3 = 10000.
     diff = user_score_raw - ai_score_raw
     final_score = max(0, min(10000, 5000 + diff * 1000))
 
-    # Заменяем метки сторон на человеческие
     for role, label in mapping.items():
         human_label = "ПОЛЬЗОВАТЕЛЬ" if role == "user" else "ИИ"
         result = result.replace(label, human_label)
 
-    # Убираем служебный JSON-хвост из текста вердикта
     result = re.sub(r'\{[^{}]*"score_a"[^{}]*\}', "", result).strip()
     result = re.sub(r"Баллы:\s*\d+", "", result).strip() + f"\n\nБаллы: {final_score}"
 
