@@ -1,5 +1,5 @@
 """
-Спор с ИИ — backend (FastAPI + YandexGPT). Версия 2.2 (улучшенный UI).
+Спор с ИИ — backend (FastAPI + YandexGPT). Версия 2.3 (исправлена система оценки).
 """
 from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +26,7 @@ YANDEX_MODEL = os.getenv("YANDEX_MODEL", "yandexgpt-5.1").strip()
 MAX_ROUNDS = int(os.getenv("MAX_ROUNDS", "5"))
 YANDEX_URL = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
 
-app = FastAPI(title="Спор с ИИ", version="2.2")
+app = FastAPI(title="Спор с ИИ", version="2.3")
 
 app.add_middleware(
     CORSMiddleware,
@@ -88,26 +88,25 @@ SYSTEM_PROMPT = """Ты — опытный, но немного агрессив
 7. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать слова "Пользователь:", "Ассистент:".
 """
 
+# ИЗМЕНЕНО: шкала арбитра выровнена с реальным качеством аргументов,
+# чтобы обычный живой аргумент не получал 2-3 балла.
 JUDGE_PROMPT = """Ты — независимый арбитр. Ты НЕ участвовал в споре. Твоя задача — беспристрастно оценить стенограмму дискуссии на тему: {topic}
 
-Ниже приведена стенограмма спора между Стороной А и Стороной Б. Ты не знаешь, кто из них человек, а кто ИИ. Оценивай ТОЛЬКО силу аргументов, логику и факты.
+Ниже приведена стенограмма спора между Стороной А и Стороной Б. Оценивай ТОЛЬКО силу аргументов, логику и факты. Не учитывай длину реплик и стиль изложения: короткий, но логичный аргумент не хуже длинного.
 
 Правила:
-1. Если аргументы Стороны А сильнее — признай победу Стороны А. Если Стороны Б — победу Стороны Б.
+1. Если аргументы Стороны А сильнее — признай победу Стороны А. Если Стороны Б — победу Стороны Б. Если равны — так и скажи.
 2. Критерии: Логика, Конкретика (факты/примеры), Убедительность.
 3. Для каждого критерия напиши, ЧЬИ аргументы сильнее и ПОЧЕМУ (со ссылкой на текст).
-4. Оценивай СТРОГО: 10 — только безупречная аргументация, 7-8 — хорошая, 5 — средняя, 3 и ниже — слабая.
-5. Оценки сторон ОБЯЗАНЫ различаться, если одна сторона аргументировала хотя бы немного лучше. Не ставь одинаковые оценки.
+4. Шкала: 9-10 — почти безупречная аргументация; 7-8 — хорошая, с фактами и логикой; 5-6 — обычный здравый аргумент без особых фактов; 3-4 — слабый, с логическими ошибками; 1-2 — аргумент по сути отсутствует.
+5. Оценки сторон могут совпадать, если аргументы действительно равноценны.
 
-Формат ответа:
+Формат ответа (строго, без markdown и без JSON):
 Логика: [Сторона А или Б] — [почему]
 Конкретика: [Сторона А или Б] — [почему]
 Убедительность: [Сторона А или Б] — [почему]
 Оценка Сторона А: [число от 0 до 10]
 Оценка Сторона Б: [число от 0 до 10]
-
-В самом конце, на отдельной строке, выведи ТОЛЬКО JSON без пояснений:
-{{"score_a": <число>, "score_b": <число>}}
 """
 
 THEMES_PROMPT = """Ты — креативный генератор тем для споров. Придумай ровно 6 тем для дискуссии, строго по одной для каждой из следующих категорий:
@@ -240,6 +239,11 @@ def parse_side_score(text: str, side: str) -> int:
     return int(m.group(1)) if m else -1
 
 def extract_judge_scores(result: str):
+    """Сначала — строки 'Оценка Сторона А/Б' (их видит пользователь), затем JSON-хвост, если он есть."""
+    a = parse_side_score(result, "А")
+    b = parse_side_score(result, "Б")
+    if a >= 0 and b >= 0:
+        return a, b
     try:
         m = re.search(r'\{[^{}]*"score_a"[^{}]*\}', result, re.S)
         if m:
@@ -247,12 +251,20 @@ def extract_judge_scores(result: str):
             return int(obj["score_a"]), int(obj["score_b"])
     except Exception:
         pass
-
-    a = parse_side_score(result, "А")
-    b = parse_side_score(result, "Б")
-    if a >= 0 and b >= 0:
-        return a, b
     return None, None
+
+# ---------- Итоговый балл (новая формула) ----------
+def compute_final_score(judge_user: float, judge_ai: float, avg_argument_score: float) -> int:
+    """
+    Оценка пользователя по 10-балльной шкале = 60% мнение арбитра + 40% средняя оценка аргументов (0-100 -> 0-10).
+    Баллы = оценка*1000 + (оценка - оценка ИИ)*300, ограничение 0..10000.
+    Примеры: арбитр 4, аргументы 85, ИИ 8 -> 5.8 -> 5140
+             арбитр 8, аргументы 85, ИИ 5 -> 8.2 -> 9160
+             арбитр 2, аргументы 20, ИИ 9 -> 2.0 -> 0
+    """
+    user_10 = 0.6 * judge_user + 0.4 * (avg_argument_score / 10.0)
+    diff = user_10 - judge_ai
+    return int(max(0, min(10000, round(user_10 * 1000 + diff * 300))))
 
 @app.get("/health")
 async def health():
@@ -280,7 +292,7 @@ async def get_leaderboard(db: Session = Depends(get_db)):
                 "rank": rank,
                 "topic": r.topic,
                 "score": r.user_score,
-                "player_name": getattr(r, "player_name", None),
+                "player_name": getattr(r, "player_name", None) or "Аноним",
             })
         return {"leaderboard": result}
     except Exception:
@@ -363,13 +375,20 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
     if request is not None:
         check_rate_limit(request.client.host if request.client else "unknown")
 
+    # ИЗМЕНЕНО: пустой спор не оценивается и не попадает в рейтинг
+    user_msgs = [m for m in req.history if m.role == "user" and m.text.strip()]
+    if not user_msgs:
+        raise HTTPException(status_code=422, detail="Нет ни одного аргумента пользователя — вердикт невозможен.")
+    history = [m for m in req.history if m.role in ("user", "assistant")]
+
     sides = ["user", "assistant"]
     random.shuffle(sides)
     mapping = {sides[0]: "Сторона А", sides[1]: "Сторона Б"}
 
-    transcript = "\n".join(f"{mapping[m.role]}: {m.text}" for m in req.history)
+    transcript = "\n".join(f"{mapping[m.role]}: {m.text}" for m in history)
     judge_messages = [{"role": "user", "text": f"Вот стенограмма спора:\n\n{transcript}\n\nВынеси вердикт."}]
     result = await call_llm(judge_messages, system_prompt=JUDGE_PROMPT.format(topic=req.topic))
+    print(f"[verdict] raw:\n{result[:600]}")
 
     score_a, score_b = extract_judge_scores(result)
 
@@ -388,38 +407,34 @@ async def verdict(req: VerdictRequest, db: Session = Depends(get_db), request: R
             print(f"[verdict] retry parse error: {e}")
 
     if score_a is None:
-        print(f"[verdict] оценки не распознаны, фолбэк 5/5. Ответ арбитра: {result[:300]}")
+        print(f"[verdict] оценки не распознаны, фолбэк 5/5.")
         score_a, score_b = 5, 5
 
     score_a = max(0, min(10, score_a))
     score_b = max(0, min(10, score_b))
 
-    user_score_raw = score_a if mapping["user"] == "Сторона А" else score_b
-    ai_score_raw = score_b if mapping["user"] == "Сторона А" else score_a
+    judge_user = score_a if mapping["user"] == "Сторона А" else score_b
+    judge_ai = score_b if mapping["user"] == "Сторона А" else score_a
 
-    if req.user_scores:
-        avg_user_score = sum(req.user_scores) / len(req.user_scores)
-        if avg_user_score > 60:
-            user_score_raw += 2
-        elif avg_user_score < 40:
-            user_score_raw -= 1
+    avg_argument_score = sum(req.user_scores) / len(req.user_scores) if req.user_scores else 50
+    final_score = compute_final_score(judge_user, judge_ai, avg_argument_score)
+    print(f"[verdict] judge user={judge_user} ai={judge_ai} avg_args={avg_argument_score:.0f} -> {final_score}")
 
-    diff = user_score_raw - ai_score_raw
-    final_score = max(0, min(10000, 5000 + diff * 1000))
-
+    # ИЗМЕНЕНО: заменяются все формы слова ("Сторона А", "Стороны Б", "Стороной А")
     for role, label in mapping.items():
         human_label = "ПОЛЬЗОВАТЕЛЬ" if role == "user" else "ИИ"
-        result = result.replace(label, human_label)
+        result = re.sub(rf"Сторон[аыой]\s*{label[-1]}\b", human_label, result, flags=re.I)
 
     result = re.sub(r'\{[^{}]*"score_a"[^{}]*\}', "", result).strip()
+    result = re.sub(r"```[a-zA-Z]*|```", "", result).strip()
     result = re.sub(r"Баллы:\s*\d+", "", result).strip() + f"\n\nБаллы: {final_score}"
 
     try:
         new_debate = DebateResult(
             topic=req.topic,
             user_score=final_score,
-            ai_score=10000 - final_score,
-            player_name=(req.player_name or None),
+            ai_score=int(judge_ai * 1000),
+            player_name=(req.player_name or "").strip() or None,
         )
         db.add(new_debate)
         db.commit()
